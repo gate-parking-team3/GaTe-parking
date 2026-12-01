@@ -108,6 +108,26 @@ export function memoryReservationStore(seed: Seed = {}): ReservationStore {
       reservations.push(created);
       return { ...created };
     },
+    async findClash(booking, now, exceptId) {
+      const window = { start: booking.startTime, end: booking.endTime };
+      const overlaps = (r: ReservationRecord) =>
+        r.id !== exceptId &&
+        blocking(r) &&
+        windowsOverlap(window, { start: r.startTime, end: r.endTime });
+      if (
+        reservations.some(
+          (r) => overlaps(r) && r.vehicleId === booking.vehicleId,
+        )
+      ) {
+        return "vehicle";
+      }
+      const spotTaken =
+        reservations.some((r) => overlaps(r) && r.spotId === booking.spotId) ||
+        sessions.some(
+          (s) => s.spotId === booking.spotId && sessionBlocks(s, window, now),
+        );
+      return spotTaken ? "spot" : null;
+    },
     async updateIfFree(read, changes, now) {
       // Like the MongoDB store: only if the reservation is still exactly as the caller read it.
       const id = read.id;

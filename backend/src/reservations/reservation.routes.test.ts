@@ -364,6 +364,9 @@ describe("POST /api/reservations", () => {
       endTime: "2026-11-10T12:00:00.000Z",
     });
     expect(sameSpot.status).toBe(409);
+    expect(sameSpot.body).toEqual({
+      error: "Spot A1 is already taken at this time. Pick another spot.",
+    });
     // Back-to-back bookings are fine.
     const next = await reserve(PETR, {
       vehicleId: PETR_CAR,
@@ -382,6 +385,10 @@ describe("POST /api/reservations", () => {
       ...MORNING,
     });
     expect(res.status).toBe(409);
+    expect(res.body).toEqual({
+      error:
+        "Brand Model (0000015) already has a booking at this time. Pick another time or vehicle.",
+    });
   });
 
   it("refuses an unsuitable spot", async () => {
@@ -732,7 +739,7 @@ describe("PATCH /api/reservations/:id", () => {
     const res = await edit(rid, { endTime: "2026-11-10T14:00:00.000Z" });
     expect(res.status).toBe(409);
     expect(res.body).toEqual({
-      error: "The spot or the vehicle is already booked for this time",
+      error: "Spot A1 is already taken at this time. Pick another spot.",
     });
     // Back-to-back is fine, and the refused edit changed nothing.
     expect(

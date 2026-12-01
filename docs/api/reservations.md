@@ -55,6 +55,7 @@ Body: `{ vehicleId, spotId, startTime, endTime }`. The lot is taken from the spo
 - `404` unknown spot, or a vehicle that is not the caller's.
 - `422` the spot does not suit the vehicle.
 - `409` the spot or the vehicle is already booked for an overlapping window (also when two people book the same spot at the same moment).
+  The `error` text says which one: the vehicle already has a booking then ("… already has a booking at this time. Pick another time or vehicle."), or the spot is taken ("Spot A4 is already taken at this time. Pick another spot."). `PATCH` uses the same two texts.
 
 ### `GET /api/reservations/mine`
 

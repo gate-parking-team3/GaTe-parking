@@ -105,6 +105,7 @@ describe("ReservationCreateForm", () => {
   beforeEach(() => {
     vi.spyOn(vehicleApi, "list").mockResolvedValue([octavia, enyaq]);
     vi.spyOn(reservationApi, "lots").mockResolvedValue(lots);
+    vi.spyOn(reservationApi, "mine").mockResolvedValue([]);
     vi.spyOn(reservationApi, "availableSpots").mockResolvedValue([
       spotA1,
       spotE1,
@@ -226,18 +227,66 @@ describe("ReservationCreateForm", () => {
     expect(create).not.toHaveBeenCalled();
   });
 
-  it("refuses a time that has already passed", async () => {
+  it("warns at once about a time that has already passed", async () => {
     const create = vi.spyOn(reservationApi, "create");
     renderForm();
     await fillWindow("2000-01-10");
-    await screen.findByRole("button", { name: "Spot A1" });
 
-    fireEvent.submit(screen.getByRole("button", { name: "Book" }));
-
-    expect(screen.getByRole("alert")).toHaveTextContent(
-      "That time has already passed.",
-    );
+    expect(
+      await screen.findByText(
+        "That time has already passed. Pick a later time.",
+      ),
+    ).toBeVisible();
+    expect(
+      screen.queryByRole("button", { name: "Spot A1" }),
+    ).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Book" })).toBeDisabled();
     expect(create).not.toHaveBeenCalled();
+  });
+
+  it("warns before booking when the vehicle is already booked then", async () => {
+    vi.spyOn(reservationApi, "mine").mockResolvedValue([
+      { ...created, vehicleId: "car-1", spotId: "spot-9" },
+    ]);
+    const create = vi.spyOn(reservationApi, "create");
+    renderForm();
+    await fillWindow();
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Škoda Octavia (1AB2345) is already booked",
+    );
+    expect(
+      screen.queryByRole("button", { name: "Spot A1" }),
+    ).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Book" })).toBeDisabled();
+    expect(screen.getByText("Booked then")).toBeVisible();
+    expect(create).not.toHaveBeenCalled();
+
+    // Another vehicle, or another time, is fine.
+    await userEvent.setup().click(screen.getByRole("radio", { name: /Enyaq/ }));
+    expect(
+      await screen.findByRole("button", { name: "Spot A1" }),
+    ).toBeInTheDocument();
+  });
+
+  it("removes a booking error as soon as the choice changes", async () => {
+    vi.spyOn(reservationApi, "create").mockRejectedValue(
+      new ApiError("Spot A1 is already taken at this time.", 409),
+    );
+    const user = userEvent.setup();
+    renderForm();
+    await fillWindow();
+
+    await user.click(await screen.findByRole("button", { name: "Spot A1" }));
+    await user.click(screen.getByRole("button", { name: "Book spot A1" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Spot A1 is already taken",
+    );
+
+    await user.click(
+      await screen.findByRole("button", { name: "Spot E1, EV" }),
+    );
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
   it("says when no spot is free", async () => {

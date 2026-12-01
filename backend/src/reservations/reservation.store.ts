@@ -60,6 +60,9 @@ export type UpdateConflict = "wrong-status" | "taken";
  */
 export type DeleteOutcome = "deleted" | "changed" | "parked";
 
+/** What stops a booking: the vehicle already has one at that time, or the spot is taken (booked or parked). */
+export type BookingClash = "vehicle" | "spot";
+
 export type UpdateOutcome =
   | { ok: true; value: ReservationRecord }
   | { ok: false; conflict: UpdateConflict };
@@ -91,6 +94,19 @@ export interface ReservationStore {
     input: NewReservation,
     now: Date,
   ): Promise<ReservationRecord | null>;
+  /**
+   * Says what stops this booking, so a refusal can name it. The vehicle is checked first.
+   * `exceptId` leaves one reservation out (the one being edited). Null when nothing clashes
+   * (e.g. a rival backed out meanwhile). Only for explaining a refusal, never for allowing a booking.
+   */
+  findClash(
+    booking: Pick<
+      NewReservation,
+      "vehicleId" | "spotId" | "startTime" | "endTime"
+    >,
+    now: Date,
+    exceptId?: string,
+  ): Promise<BookingClash | null>;
   /**
    * US 11: writes the changes to a `reserved` reservation, unless another blocking reservation or a
    * parking session takes the spot or the vehicle in the new window (the reservation itself does not count).
@@ -242,6 +258,31 @@ export const mongoReservationStore: ReservationStore = {
       return null;
     }
     return toReservation(doc.toObject());
+  },
+
+  async findClash(booking, now, exceptId) {
+    const window = { start: booking.startTime, end: booking.endTime };
+    const others = exceptId ? { _id: { $ne: exceptId } } : {};
+    if (
+      await ReservationModel.exists({
+        ...overlapping(window),
+        ...others,
+        vehicleId: booking.vehicleId,
+      })
+    ) {
+      return "vehicle";
+    }
+    const spotTaken =
+      (await ReservationModel.exists({
+        ...overlapping(window),
+        ...others,
+        spotId: booking.spotId,
+      })) ||
+      (await ParkingSessionModel.exists({
+        spotId: booking.spotId,
+        ...sessionOverlapping(window, now),
+      }));
+    return spotTaken ? "spot" : null;
   },
 
   async updateIfFree(reservation, changes, now) {
