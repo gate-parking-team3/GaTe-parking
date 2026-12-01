@@ -5,13 +5,14 @@ import RootLayout from "./layouts/RootLayout";
 import ActivityHistory from "./pages/ActivityHistory";
 import AdminSpots from "./pages/AdminSpots";
 import History from "./pages/History";
+import Home from "./pages/Home";
+import LotDetail from "./pages/LotDetail";
 import Login from "./pages/Login";
 import Activate from "./pages/Activate";
 import Book from "./pages/Book";
 import Employees from "./pages/Employees";
 import NotFound from "./pages/NotFound";
 import Notifications from "./pages/Notifications";
-import ParkingAvailability from "./pages/ParkingAvailability";
 import Reservations from "./pages/Reservations";
 import ReservationDetail from "./pages/ReservationDetail";
 import Vehicles from "./pages/Vehicles";
@@ -24,7 +25,8 @@ export default function App() {
           <Route path="login" element={<Login />} />
           <Route path="activate" element={<Activate />} />
           <Route element={<ProtectedRoute />}>
-            <Route index element={<ParkingAvailability />} />
+            <Route index element={<Home />} />
+            <Route path="lots/:lotId" element={<LotDetail />} />
             <Route path="book" element={<Book />} />
             <Route path="reservations" element={<Reservations />} />
             <Route path="reservations/:id" element={<ReservationDetail />} />

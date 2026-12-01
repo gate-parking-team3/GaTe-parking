@@ -291,12 +291,12 @@ describe("Authenticated user experience", () => {
     ).toBeInTheDocument();
   });
 
-  it("renders the parking availability page at /", async () => {
+  it("renders the home page at /", async () => {
     renderApp("/");
     expect(
       await screen.findByRole("heading", {
         level: 1,
-        name: "Parking Availability",
+        name: /^Good (morning|afternoon|evening), Petr$/,
       }),
     ).toBeInTheDocument();
   });
@@ -385,7 +385,7 @@ describe("Authenticated user experience", () => {
     expect(
       await screen.findByRole("heading", {
         level: 1,
-        name: "Parking Availability",
+        name: /^Good (morning|afternoon|evening), Petr$/,
       }),
     ).toBeInTheDocument();
   });

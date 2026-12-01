@@ -35,8 +35,10 @@ describe("VehicleEditForm", () => {
     expect(screen.getByLabelText("License plate")).toHaveValue("1AB2345");
     expect(screen.getByLabelText("Brand")).toHaveValue("Škoda");
     expect(screen.getByLabelText("Model")).toHaveValue("Octavia");
-    expect(screen.getByLabelText("Engine type")).toHaveValue("combustion");
-    expect(screen.getByLabelText("Size")).toHaveValue("standard");
+    expect(
+      screen.getByRole("radio", { name: "Petrol / diesel" }),
+    ).toBeChecked();
+    expect(screen.getByRole("radio", { name: "Standard" })).toBeChecked();
   });
 
   it("saves the changes and reports the saved vehicle", async () => {
@@ -49,7 +51,7 @@ describe("VehicleEditForm", () => {
 
     await user.clear(screen.getByLabelText("Model"));
     await user.type(screen.getByLabelText("Model"), "Enyaq");
-    await user.selectOptions(screen.getByLabelText("Engine type"), "electric");
+    await user.click(screen.getByRole("radio", { name: "Electric" }));
     await user.click(screen.getByRole("button", { name: "Save" }));
 
     expect(update).toHaveBeenCalledWith("abc", {
@@ -115,6 +117,54 @@ describe("VehicleEditForm", () => {
       "License plate must be 2–12 letters or digits",
     );
     expect(update).not.toHaveBeenCalled();
+  });
+
+  it("opens as a dialog titled Edit vehicle", () => {
+    renderForm();
+
+    expect(
+      screen.getByRole("dialog", { name: "Edit vehicle" }),
+    ).toBeInTheDocument();
+  });
+
+  it("removes the vehicle", async () => {
+    const remove = vi.spyOn(vehicleApi, "remove").mockResolvedValue(undefined);
+    const onRemoved = vi.fn();
+    render(
+      <VehicleEditForm
+        vehicle={vehicle}
+        onSaved={vi.fn()}
+        onCancel={vi.fn()}
+        onRemoved={onRemoved}
+      />,
+    );
+
+    await userEvent.click(screen.getByRole("button", { name: "Remove" }));
+
+    expect(remove).toHaveBeenCalledWith("abc");
+    expect(onRemoved).toHaveBeenCalledWith(vehicle);
+  });
+
+  it("shows why a vehicle cannot be removed", async () => {
+    vi.spyOn(vehicleApi, "remove").mockRejectedValue(
+      new ApiError("Vehicle has active reservations", 409),
+    );
+    const onRemoved = vi.fn();
+    render(
+      <VehicleEditForm
+        vehicle={vehicle}
+        onSaved={vi.fn()}
+        onCancel={vi.fn()}
+        onRemoved={onRemoved}
+      />,
+    );
+
+    await userEvent.click(screen.getByRole("button", { name: "Remove" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Vehicle has active reservations",
+    );
+    expect(onRemoved).not.toHaveBeenCalled();
   });
 
   it("calls onCancel when cancelled", async () => {
