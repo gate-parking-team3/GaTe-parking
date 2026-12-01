@@ -12,6 +12,7 @@ import {
 import { parseTimeWindow, spotSuitsVehicle } from "./reservation.rules.js";
 import {
   mongoReservationStore,
+  type BookingClash,
   type ParkingOutcome,
   type ReservationStore,
 } from "./reservation.store.js";
@@ -142,6 +143,22 @@ export function createLotRouter(deps: Partial<Deps> = {}): Router {
   return router;
 }
 
+/** The 409 text for a refused booking: says exactly what is taken and what to do about it. */
+function clashMessage(
+  clash: BookingClash | null,
+  vehicle: Pick<VehicleRecord, "brand" | "model" | "licensePlate">,
+  spot: Pick<ParkingSpotRecord, "spotNumber">,
+): string {
+  if (clash === "vehicle") {
+    return `${vehicle.brand} ${vehicle.model} (${vehicle.licensePlate}) already has a booking at this time. Pick another time or vehicle.`;
+  }
+  if (clash === "spot") {
+    return `Spot ${spot.spotNumber} is already taken at this time. Pick another spot.`;
+  }
+  // A rival booking was undone while we looked, so nothing is in the way any more.
+  return `Spot ${spot.spotNumber} was just taken by another booking. Please try again.`;
+}
+
 async function lotAvailability(
   store: ReservationStore,
   lotId: string,
@@ -242,9 +259,16 @@ export function createReservationRouter(deps: Partial<Deps> = {}): Router {
         now(),
       );
       if (!created) {
-        res.status(409).json({
-          error: "The spot or the vehicle is already booked for this time",
-        });
+        const clash = await store.findClash(
+          {
+            vehicleId,
+            spotId,
+            startTime: window.value.start,
+            endTime: window.value.end,
+          },
+          now(),
+        );
+        res.status(409).json({ error: clashMessage(clash, vehicle, spot) });
         return;
       }
       res.status(201).json(created);
@@ -395,12 +419,24 @@ export function createReservationRouter(deps: Partial<Deps> = {}): Router {
         res.json(outcome.value);
         return;
       }
-      res.status(409).json({
-        error:
-          outcome.conflict === "taken"
-            ? "The spot or the vehicle is already booked for this time"
-            : "The reservation changed in the meantime, reload it and try again",
-      });
+      if (outcome.conflict !== "taken") {
+        res.status(409).json({
+          error:
+            "The reservation changed in the meantime, reload it and try again",
+        });
+        return;
+      }
+      const clash = await store.findClash(
+        {
+          vehicleId,
+          spotId,
+          startTime: window.value.start,
+          endTime: window.value.end,
+        },
+        at,
+        reservation.id,
+      );
+      res.status(409).json({ error: clashMessage(clash, vehicle, spot) });
     }),
   );
 

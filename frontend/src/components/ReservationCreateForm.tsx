@@ -48,6 +48,19 @@ function formatDay(date: string): string {
   });
 }
 
+/** "2 Dec, 08:00–12:00", with the end's own day when the booking spans midnight. */
+function formatRange(startTime: string, endTime: string): string {
+  const start = new Date(startTime);
+  const end = new Date(endTime);
+  const day = (value: Date) =>
+    value.toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+  const time = (value: Date) =>
+    value.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+  return day(start) === day(end)
+    ? `${day(start)}, ${time(start)}–${time(end)}`
+    : `${day(start)}, ${time(start)} – ${day(end)}, ${time(end)}`;
+}
+
 function defaultDate(): string {
   const tomorrow = new Date();
   tomorrow.setDate(tomorrow.getDate() + 1);
@@ -61,6 +74,10 @@ export default function ReservationCreateForm({
   const [vehicles, setVehicles] = useState<Vehicle[] | null>(null);
   const [lots, setLots] = useState<ParkingLot[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
+  // The caller's own bookings, to warn early when the vehicle is already booked then.
+  const [mine, setMine] = useState<Reservation[]>([]);
+  // Re-read every half minute so "already passed" stays right on a page left open.
+  const [now, setNow] = useState(() => Date.now());
   const [vehicleId, setVehicleId] = useState("");
   const [lotId, setLotId] = useState("");
   const [date, setDate] = useState(defaultDate);
@@ -71,7 +88,11 @@ export default function ReservationCreateForm({
   // Bumped after a failed booking so the free spots are loaded again.
   const [spotsVersion, setSpotsVersion] = useState(0);
   const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  // An error belongs to the choices it was shown for and disappears as soon as one of them changes.
+  const [errorState, setErrorState] = useState<{
+    key: string;
+    message: string;
+  } | null>(null);
 
   // Until the user picks something, the first vehicle and lot are selected.
   const selectedVehicle =
@@ -90,7 +111,28 @@ export default function ReservationCreateForm({
       ? "Enter a date and both times."
       : endMoment <= startMoment
         ? "The end time must be after the start time."
-        : null;
+        : startMoment.getTime() < now - GRACE_MS
+          ? "That time has already passed. Pick a later time."
+          : null;
+
+  const clashOf = (id: string) =>
+    startMoment && endMoment && windowValid
+      ? mine.find(
+          (booking) =>
+            booking.vehicleId === id &&
+            (booking.status === "reserved" || booking.status === "active") &&
+            new Date(booking.startTime) < endMoment &&
+            new Date(booking.endTime) > startMoment,
+        )
+      : undefined;
+  const vehicleClash = selectedVehicle
+    ? clashOf(selectedVehicle.id)
+    : undefined;
+
+  const formKey = `${selectedVehicle?.id}|${selectedLotId}|${spotId}|${startIso}|${endIso}`;
+  const error = errorState?.key === formKey ? errorState.message : null;
+  const showError = (message: string) =>
+    setErrorState({ key: formKey, message });
 
   // The spots shown always belong to the current vehicle, lot and time.
   const spotsKey =
@@ -100,7 +142,9 @@ export default function ReservationCreateForm({
   const currentSpots = spotsResult?.key === spotsKey ? spotsResult : null;
   const loadingSpots = spotsKey !== null && currentSpots === null;
   const availableSpots = currentSpots?.spots ?? [];
-  const selectedSpot = availableSpots.find((spot) => spot.id === spotId);
+  const selectedSpot = vehicleClash
+    ? undefined
+    : availableSpots.find((spot) => spot.id === spotId);
 
   useEffect(() => {
     let ignore = false;
@@ -115,6 +159,25 @@ export default function ReservationCreateForm({
           setLoadError(errorMessage(err, "Loading your vehicles failed."));
         }
       },
+    );
+    return () => {
+      ignore = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 30_000);
+    return () => clearInterval(timer);
+  }, []);
+
+  useEffect(() => {
+    let ignore = false;
+    // Only a hint: if this fails, the server still refuses a double booking.
+    reservationApi.mine().then(
+      (list) => {
+        if (!ignore) setMine(list);
+      },
+      () => undefined,
     );
     return () => {
       ignore = true;
@@ -158,21 +221,17 @@ export default function ReservationCreateForm({
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!windowValid || startIso === null || endIso === null) {
-      setError(windowProblem);
-      return;
-    }
-    if (startMoment && startMoment.getTime() < Date.now() - GRACE_MS) {
-      setError("That time has already passed.");
+    if (windowProblem || startIso === null || endIso === null) {
+      showError(windowProblem ?? "Enter a date and both times.");
       return;
     }
     if (!selectedVehicle || !selectedSpot) {
-      setError("Tap a free spot first.");
+      showError("Tap a free spot first.");
       return;
     }
 
     setSaving(true);
-    setError(null);
+    setErrorState(null);
     try {
       onCreated(
         await reservationApi.create({
@@ -183,7 +242,7 @@ export default function ReservationCreateForm({
         }),
       );
     } catch (err) {
-      setError(errorMessage(err, "Booking failed. Please try again."));
+      showError(errorMessage(err, "Booking failed. Please try again."));
       // The spot may have been taken meanwhile, so ask for fresh free spots.
       setSpotsVersion((version) => version + 1);
     } finally {
@@ -261,6 +320,9 @@ export default function ReservationCreateForm({
                 <span className="small">
                   {item.brand} {item.model}
                 </span>
+                {clashOf(item.id) && (
+                  <span className="pill amber">Booked then</span>
+                )}
               </label>
             ))}
           </div>
@@ -330,6 +392,12 @@ export default function ReservationCreateForm({
 
         {windowProblem ? (
           <div className="err">{windowProblem}</div>
+        ) : vehicleClash ? (
+          <div role="alert" className="err">
+            {vehicle.brand} {vehicle.model} ({vehicle.licensePlate}) is already
+            booked {formatRange(vehicleClash.startTime, vehicleClash.endTime)}.
+            Pick another time or vehicle.
+          </div>
         ) : loadingSpots ? (
           <p className="muted small">Looking for free spots…</p>
         ) : currentSpots?.error ? (
@@ -384,6 +452,8 @@ export default function ReservationCreateForm({
             <b>Spot {selectedSpot.spotNumber}</b>, {selectedLot?.name} ·{" "}
             {formatDay(date)} {from}–{to}
           </span>
+        ) : vehicleClash ? (
+          <span className="muted">Choose another vehicle or time</span>
         ) : (
           <span className="muted">Tap a free spot</span>
         )}
