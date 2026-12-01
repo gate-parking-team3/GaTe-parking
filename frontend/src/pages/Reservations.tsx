@@ -13,6 +13,7 @@ import {
   type ParkingLot,
   type ReservationStatus,
 } from "../types/reservation";
+import { ListSkeleton } from "../components/Skeleton";
 
 // Status labels and pill colours from docs/design-system.md.
 const statusPills: Record<ReservationStatus, [string, string]> = {
@@ -156,7 +157,7 @@ export default function Reservations() {
           </button>
         </div>
       ) : bookings === null ? (
-        <p className="muted">Loading bookings…</p>
+        <ListSkeleton label="Loading bookings…" trail="pill" />
       ) : bookings.length === 0 ? (
         <section className="card">
           <div className="empty">

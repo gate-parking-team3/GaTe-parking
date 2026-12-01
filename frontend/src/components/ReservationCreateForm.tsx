@@ -10,6 +10,7 @@ import type {
 import type { Vehicle } from "../types/vehicle";
 import Icon from "./Icon";
 import Plate from "./Plate";
+import { FormSkeleton } from "./Skeleton";
 
 type ReservationCreateFormProps = {
   onCreated: (reservation: Reservation) => void;
@@ -258,7 +259,7 @@ export default function ReservationCreateForm({
     );
   }
   if (vehicles === null || lots === null) {
-    return <p className="muted">Loading…</p>;
+    return <FormSkeleton label="Loading…" />;
   }
   if (vehicles.length === 0 || !selectedVehicle) {
     return (

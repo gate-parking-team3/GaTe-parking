@@ -6,6 +6,7 @@ import Plate from "../components/Plate";
 import { useAuth } from "../context/AuthContext";
 import type { ParkingLot } from "../types/lot";
 import type { CurrentReservation } from "../types/reservation";
+import { HeroSkeleton, LotRowsSkeleton } from "../components/Skeleton";
 
 function greeting(now: Date): string {
   const hour = now.getHours();
@@ -222,7 +223,7 @@ export default function Home() {
           </button>
         </div>
       ) : bookings === null ? (
-        <p className="muted">Loading your booking…</p>
+        <HeroSkeleton label="Loading your booking…" />
       ) : (
         <Hero booking={featured} lots={lots ?? []} now={now} />
       )}
@@ -237,7 +238,7 @@ export default function Home() {
             </button>
           </div>
         ) : lots === null ? (
-          <p className="muted">Loading parking lots…</p>
+          <LotRowsSkeleton label="Loading parking lots…" />
         ) : lots.length === 0 ? (
           <section className="card open">
             <div className="empty">

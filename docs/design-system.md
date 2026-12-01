@@ -142,6 +142,7 @@ Other form pieces: `select` for `<select>`, `seg` (segmented control, active but
 - Spot map: `tiles` grid of `<button className="tile">` with `tile-n` (number) and `tile-m` (status line); states `sel`, `st-reserved`, `st-occupied`, or `disabled`.
 - Step flow (Book a spot): a `card` of numbered `step` blocks (`step-h` with `step-n` and a title), then a sticky `confirm` bar with the summary on the left and the one primary button on the right. Vehicle picker: `choice cars` (radio cards with a plate); lot picker: `seg`.
 - Big numbers: `hero` + `hero-num` for the user's spot; `figures` for KPI numbers; `bar` for availability; `eyebrow` for the small uppercase label above.
+- Loading: while data loads, show a skeleton in the shape of the real content (`frontend/src/components/Skeleton.tsx`: `ListSkeleton`, `TableSkeleton`, `HeroSkeleton`, `LotRowsSkeleton`, …) instead of a "Loading…" line. Page titles stay real; only the data parts are grey `skel` blocks. They pulse (no shimmer gradient) and stop under `prefers-reduced-motion`. Wrap new ones in `Loading` so screen readers hear one message.
 - Empty state: `<div className="empty"><h3>No vehicles yet</h3><p>…</p><button className="btn btn-primary">Add a vehicle</button></div>`.
 
 **Overlays**: modal = `backdrop` > `modal` > `modal-h` / `modal-b` / `modal-f` (buttons right-aligned, primary last). Details inside modals use `kv` (`<dl>`). Short confirmations use a `toast` (dark, bottom centre, optional undo button). Account menu = `menu`.

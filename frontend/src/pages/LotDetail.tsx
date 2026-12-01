@@ -4,6 +4,7 @@ import { lotApi } from "../api/lotApi";
 import Icon from "../components/Icon";
 import type { ParkingLotDetail } from "../types/lot";
 import type { ParkingSpot } from "../types/reservation";
+import { LotDetailSkeleton } from "../components/Skeleton";
 
 type SpotFilter = "all" | "free" | "occupied" | "reserved";
 
@@ -60,7 +61,7 @@ export default function LotDetail() {
           </div>
         </section>
       ) : lotDetail === null ? (
-        <p className="muted">Loading lot details…</p>
+        <LotDetailSkeleton label="Loading lot details…" />
       ) : (
         <>
           <div className="head">

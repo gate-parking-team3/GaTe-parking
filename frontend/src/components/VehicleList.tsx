@@ -4,6 +4,7 @@ import type { Vehicle, VehicleSize } from "../types/vehicle";
 import Icon from "./Icon";
 import Plate from "./Plate";
 import VehicleEditForm from "./VehicleEditForm";
+import { ListSkeleton } from "./Skeleton";
 
 const sizeLabels: Record<VehicleSize, string> = {
   small: "Small",
@@ -74,7 +75,7 @@ export default function VehicleList({
           </button>
         </div>
       ) : vehicles === null ? (
-        <p className="muted">Loading vehicles…</p>
+        <ListSkeleton label="Loading vehicles…" plate />
       ) : vehicles.length === 0 ? (
         <div className="empty">
           <h3>No vehicles yet</h3>

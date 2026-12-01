@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { adminApi } from "../api/adminApi";
 import type { AuditLogEntry } from "../types/audit";
+import { TableSkeleton } from "../components/Skeleton";
 
 export default function ActivityHistory() {
   const [logs, setLogs] = useState<AuditLogEntry[] | null>(null);
@@ -48,7 +49,7 @@ export default function ActivityHistory() {
   }
 
   if (logs === null) {
-    return <p className="muted">Loading activity history…</p>;
+    return <TableSkeleton label="Loading activity history…" />;
   }
 
   if (logs.length === 0) {
