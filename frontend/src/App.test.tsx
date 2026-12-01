@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { authApi } from "./api/authApi";
+import { historyApi } from "./api/historyApi";
 import { notificationApi } from "./api/notificationApi";
 import { reservationApi } from "./api/reservationApi";
 import { lotApi } from "./api/lotApi";
@@ -162,6 +163,7 @@ describe("Authenticated user experience", () => {
     localStorage.setItem("gate-parking-token", "valid-user-token");
     vi.spyOn(authApi, "me").mockResolvedValue({ user: mockUser });
     vi.spyOn(vehicleApi, "list").mockResolvedValue([]);
+    vi.spyOn(historyApi, "list").mockResolvedValue([]);
     vi.spyOn(notificationApi, "list").mockResolvedValue([]);
     vi.spyOn(notificationApi, "settings").mockResolvedValue({
       start_soon: true,
@@ -325,7 +327,7 @@ describe("Authenticated user experience", () => {
     expect(
       await screen.findByRole("heading", {
         level: 1,
-        name: "Parking History",
+        name: "Parking history",
       }),
     ).toBeInTheDocument();
     unmountHistory();
