@@ -8,23 +8,16 @@ export type RegisterEmployeeRequest = {
 
 export type RegisterEmployeeResponse = {
   employee: User;
+  /** One-time activation token; the server cannot show it again. */
+  invitation: { token: string; expiresAt: string };
 };
 
 export type ListEmployeesResponse = {
   employees: User[];
 };
 
-export type DevInvitationResponse = {
-  activationUrl: string;
-  expiresAt: string;
-};
-
 export const employeeApi = {
   list: () => apiClient.get<ListEmployeesResponse>("/admin/employees"),
   register: (data: RegisterEmployeeRequest) =>
     apiClient.post<RegisterEmployeeResponse>("/admin/employees", data),
-  getDevInvitation: (email: string) =>
-    apiClient.get<DevInvitationResponse>(
-      `/dev/invitations/${encodeURIComponent(email)}`,
-    ),
 };

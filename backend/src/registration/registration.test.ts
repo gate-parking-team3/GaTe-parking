@@ -81,9 +81,16 @@ describe("employee registration", () => {
       role: "user",
       status: "pending",
     });
+    expect(created.body.invitation.token).toMatch(/^[a-f\d]{64}$/);
+    expect(Date.parse(created.body.invitation.expiresAt)).toBeGreaterThan(
+      Date.now(),
+    );
     const list = await request(app)
       .get("/api/admin/employees")
       .set("Authorization", admin);
+    expect(JSON.stringify(list.body)).not.toContain(
+      created.body.invitation.token,
+    );
     for (const listed of list.body.employees) {
       expect(listed).not.toHaveProperty("passwordHash");
       expect(listed).not.toHaveProperty("activationTokenHash");
@@ -116,12 +123,14 @@ describe("employee registration", () => {
 describe("access activation", () => {
   it("activates once with the invitation and allows login", async () => {
     const { app, users, admin } = setup();
-    await request(app)
+    const created = await request(app)
       .post("/api/admin/employees")
       .set("Authorization", admin)
       .send(newEmployee);
-    const token = await invitationToken(app, admin, "jana@gate.cz");
+    const token: string = created.body.invitation.token;
     expect(token).toMatch(/^[a-f\d]{64}$/);
+    // The development inbox hands out the same token.
+    expect(await invitationToken(app, admin, "jana@gate.cz")).toBe(token);
 
     const first = await request(app)
       .post("/api/auth/activate")

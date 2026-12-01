@@ -106,13 +106,13 @@ Admins only (401 when not signed in, 403 for non-admins). Send either a `name` o
 
 The full name (`name`, or `firstName` and `lastName` joined with a space) must be 2–150 characters after trimming; when `name` is sent, `firstName` and `lastName` are ignored. The email must be valid and at most 254 characters; it is trimmed and lower-cased. The new employee gets role `user` and status `pending` until they activate the account.
 
-| Status | Body                                               |
-| ------ | -------------------------------------------------- |
-| 201    | `{ "employee": User }`                             |
-| 400    | `{ "error": "Valid name and email are required" }` |
-| 409    | `{ "error": "Email already registered" }`          |
+| Status | Body                                                                           |
+| ------ | ------------------------------------------------------------------------------ |
+| 201    | `{ "employee": User, "invitation": { "token": string, "expiresAt": string } }` |
+| 400    | `{ "error": "Valid name and email are required" }`                             |
+| 409    | `{ "error": "Email already registered" }`                                      |
 
-The API does not send invitation emails yet. In non-production environments, an admin can retrieve the invitation from the development-only inbox.
+The API does not send invitation emails yet. The `invitation.token` in the 201 response is the only time the server reveals the token (the database keeps just a hash), in every environment including production. The admin app builds the activation link `<site>/activate?token=<token>` from it and the admin copies it to the employee. If the link is lost or expires, the employee has to be invited again.
 
 ### `POST /api/auth/activate`
 
