@@ -167,6 +167,11 @@ describe("Employees page", () => {
           role: "user",
           status: "pending",
         },
+        invitation: {
+          token:
+            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          expiresAt: "2026-11-12T12:00:00.000Z",
+        },
       });
 
       render(<Employees />);
@@ -239,6 +244,11 @@ describe("Employees page", () => {
           role: "user",
           status: "pending",
         },
+        invitation: {
+          token:
+            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          expiresAt: "2026-11-12T12:00:00.000Z",
+        },
       });
 
       render(<Employees />);
@@ -267,9 +277,11 @@ describe("Employees page", () => {
     });
   });
 
-  describe("Development invitation link helper", () => {
-    it("fetches dev link, displays it, and allows copying", async () => {
-      const user = userEvent.setup();
+  describe("Activation link", () => {
+    const token = "a".repeat(64);
+    const expectedUrl = `${window.location.origin}/activate?token=${token}`;
+
+    async function registerLukas(user: ReturnType<typeof userEvent.setup>) {
       vi.spyOn(employeeApi, "list").mockResolvedValue({ employees: [] });
       vi.spyOn(employeeApi, "register").mockResolvedValue({
         employee: {
@@ -279,54 +291,38 @@ describe("Employees page", () => {
           role: "user",
           status: "pending",
         },
+        invitation: { token, expiresAt: "2026-11-12T12:00:00.000Z" },
       });
-
-      const devSpy = vi
-        .spyOn(employeeApi, "getDevInvitation")
-        .mockResolvedValue({
-          activationUrl:
-            "http://localhost:3000/activate?token=abcdef1234567890abcdef1234567890abcdef1234567890abcdef1234567890",
-          expiresAt: "2026-11-12T12:00:00.000Z",
-        });
-
-      // Mock navigator.clipboard
-      const writeTextMock = vi.fn().mockResolvedValue(undefined);
-      Object.defineProperty(navigator, "clipboard", {
-        value: { writeText: writeTextMock },
-        configurable: true,
-        writable: true,
-      });
-
       render(<Employees />);
       await user.click(screen.getByRole("button", { name: "Invite someone" }));
-
       await user.type(screen.getByLabelText("Full name"), "Lukas");
       await user.type(screen.getByLabelText("Work email"), "lukas@gate.cz");
       await user.click(
         screen.getByRole("button", { name: "Create invitation" }),
       );
+    }
 
-      // The dev helper is now visible
-      const getLinkBtn = await screen.findByRole("button", {
-        name: "Get development activation link",
+    it("shows the link from the registration response and copies it", async () => {
+      const user = userEvent.setup();
+      const writeText = vi.fn().mockResolvedValue(undefined);
+      Object.defineProperty(navigator, "clipboard", {
+        value: { writeText },
+        configurable: true,
+        writable: true,
       });
-      await user.click(getLinkBtn);
 
-      expect(devSpy).toHaveBeenCalledWith("lukas@gate.cz");
+      await registerLukas(user);
 
       expect(
-        await screen.findByRole("link", {
-          name: "http://localhost:3000/activate?token=abcdef1234567890abcdef1234567890abcdef1234567890abcdef1234567890",
-        }),
+        await screen.findByRole("link", { name: expectedUrl }),
       ).toBeInTheDocument();
-
-      // Copy link
-      const copyBtn = screen.getByRole("button", { name: "Copy link" });
-      await user.click(copyBtn);
-
-      expect(writeTextMock).toHaveBeenCalledWith(
-        "http://localhost:3000/activate?token=abcdef1234567890abcdef1234567890abcdef1234567890abcdef1234567890",
+      expect(screen.getByTestId("invitation-link")).toHaveTextContent(
+        "lukas@gate.cz",
       );
+
+      await user.click(screen.getByRole("button", { name: "Copy link" }));
+
+      expect(writeText).toHaveBeenCalledWith(expectedUrl);
       expect(
         await screen.findByText("Activation link copied to clipboard!"),
       ).toBeInTheDocument();
@@ -334,22 +330,6 @@ describe("Employees page", () => {
 
     it("handles clipboard failure gracefully", async () => {
       const user = userEvent.setup();
-      vi.spyOn(employeeApi, "list").mockResolvedValue({ employees: [] });
-      vi.spyOn(employeeApi, "register").mockResolvedValue({
-        employee: {
-          id: "e7",
-          name: "Tomas",
-          email: "tomas@gate.cz",
-          role: "user",
-          status: "pending",
-        },
-      });
-
-      vi.spyOn(employeeApi, "getDevInvitation").mockResolvedValue({
-        activationUrl: "http://localhost:3000/activate?token=123",
-        expiresAt: "2026-11-12T12:00:00.000Z",
-      });
-
       Object.defineProperty(navigator, "clipboard", {
         value: {
           writeText: vi
@@ -360,22 +340,10 @@ describe("Employees page", () => {
         writable: true,
       });
 
-      render(<Employees />);
-      await user.click(screen.getByRole("button", { name: "Invite someone" }));
-
-      await user.type(screen.getByLabelText("Full name"), "Tomas");
-      await user.type(screen.getByLabelText("Work email"), "tomas@gate.cz");
+      await registerLukas(user);
       await user.click(
-        screen.getByRole("button", { name: "Create invitation" }),
+        await screen.findByRole("button", { name: "Copy link" }),
       );
-
-      const getLinkBtn = await screen.findByRole("button", {
-        name: "Get development activation link",
-      });
-      await user.click(getLinkBtn);
-
-      const copyBtn = await screen.findByRole("button", { name: "Copy link" });
-      await user.click(copyBtn);
 
       expect(
         await screen.findByText(
@@ -384,45 +352,22 @@ describe("Employees page", () => {
       ).toBeInTheDocument();
     });
 
-    it("displays error when dev link retrieval fails without breaking registration success", async () => {
+    it("does not show a link when registration fails", async () => {
       const user = userEvent.setup();
       vi.spyOn(employeeApi, "list").mockResolvedValue({ employees: [] });
-      vi.spyOn(employeeApi, "register").mockResolvedValue({
-        employee: {
-          id: "e8",
-          name: "Martin",
-          email: "martin@gate.cz",
-          role: "user",
-          status: "pending",
-        },
-      });
-
-      vi.spyOn(employeeApi, "getDevInvitation").mockRejectedValue(
-        new ApiError("Invitation not found", 404),
+      vi.spyOn(employeeApi, "register").mockRejectedValue(
+        new ApiError("Email already registered", 409),
       );
-
       render(<Employees />);
       await user.click(screen.getByRole("button", { name: "Invite someone" }));
-
-      await user.type(screen.getByLabelText("Full name"), "Martin");
-      await user.type(screen.getByLabelText("Work email"), "martin@gate.cz");
+      await user.type(screen.getByLabelText("Full name"), "Lukas");
+      await user.type(screen.getByLabelText("Work email"), "lukas@gate.cz");
       await user.click(
         screen.getByRole("button", { name: "Create invitation" }),
       );
 
-      const getLinkBtn = await screen.findByRole("button", {
-        name: "Get development activation link",
-      });
-      await user.click(getLinkBtn);
-
-      expect(
-        await screen.findByText("Invitation not found"),
-      ).toBeInTheDocument();
-
-      // Registration success remains visible
-      expect(
-        screen.getByText("Employee Martin registered and awaiting activation."),
-      ).toBeInTheDocument();
+      await screen.findByRole("alert");
+      expect(screen.queryByTestId("invitation-link")).not.toBeInTheDocument();
     });
   });
 });

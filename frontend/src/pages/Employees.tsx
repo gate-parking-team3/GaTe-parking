@@ -1,6 +1,6 @@
 import { type FormEvent, useEffect, useState } from "react";
 import { ApiError } from "../api/client";
-import { type DevInvitationResponse, employeeApi } from "../api/employeeApi";
+import { employeeApi } from "../api/employeeApi";
 import Modal from "../components/Modal";
 import type { User } from "../types/auth";
 import { TableSkeleton } from "../components/Skeleton";
@@ -34,12 +34,13 @@ export default function Employees() {
     null,
   );
 
-  // Development helper state (only used when import.meta.env.DEV is true)
-  const [registeredEmail, setRegisteredEmail] = useState<string | null>(null);
-  const [devInvitation, setDevInvitation] =
-    useState<DevInvitationResponse | null>(null);
-  const [isFetchingDevLink, setIsFetchingDevLink] = useState(false);
-  const [devLinkError, setDevLinkError] = useState<string | null>(null);
+  // The activation link of the employee registered last. The server shows the
+  // token only once, so it lives here until the modal is closed.
+  const [invitation, setInvitation] = useState<{
+    email: string;
+    activationUrl: string;
+    expiresAt: string;
+  } | null>(null);
   const [copyFeedback, setCopyFeedback] = useState<string | null>(null);
 
   const [inviteOpen, setInviteOpen] = useState(false);
@@ -105,12 +106,11 @@ export default function Employees() {
     setFieldErrors({});
     setFormError(null);
     setIsSubmitting(true);
-    setDevInvitation(null);
-    setDevLinkError(null);
+    setInvitation(null);
     setCopyFeedback(null);
 
     try {
-      await employeeApi.register({
+      const registered = await employeeApi.register({
         name: trimmedName,
         email: normalizedEmail,
       });
@@ -118,7 +118,11 @@ export default function Employees() {
       // Clear input fields and record successful registration
       setName("");
       setEmail("");
-      setRegisteredEmail(normalizedEmail);
+      setInvitation({
+        email: normalizedEmail,
+        activationUrl: `${window.location.origin}/activate?token=${registered.invitation.token}`,
+        expiresAt: registered.invitation.expiresAt,
+      });
       setInvitationSuccess(
         `Employee ${trimmedName} registered and awaiting activation.`,
       );
@@ -147,30 +151,10 @@ export default function Employees() {
     }
   }
 
-  async function handleGetDevLink() {
-    if (!registeredEmail || isFetchingDevLink) return;
-    setIsFetchingDevLink(true);
-    setDevLinkError(null);
-    setCopyFeedback(null);
-
-    try {
-      const data = await employeeApi.getDevInvitation(registeredEmail);
-      setDevInvitation(data);
-    } catch (err) {
-      if (err instanceof ApiError) {
-        setDevLinkError(err.message);
-      } else {
-        setDevLinkError("Failed to retrieve development invitation link.");
-      }
-    } finally {
-      setIsFetchingDevLink(false);
-    }
-  }
-
   async function handleCopyLink() {
-    if (!devInvitation) return;
+    if (!invitation) return;
     try {
-      await navigator.clipboard.writeText(devInvitation.activationUrl);
+      await navigator.clipboard.writeText(invitation.activationUrl);
       setCopyFeedback("Activation link copied to clipboard!");
     } catch {
       setCopyFeedback(
@@ -187,9 +171,7 @@ export default function Employees() {
     setFieldErrors({});
     setFormError(null);
     setInvitationSuccess(null);
-    setRegisteredEmail(null);
-    setDevInvitation(null);
-    setDevLinkError(null);
+    setInvitation(null);
     setCopyFeedback(null);
   }
 
@@ -331,70 +313,43 @@ export default function Employees() {
                 )}
               </div>
 
-              {/* Development-only invitation retrieval helper */}
-              {import.meta.env.DEV && registeredEmail && invitationSuccess && (
-                <div className="note form" data-testid="dev-invitation-helper">
-                  <h3 className="item-t">Development helper (testing only)</h3>
+              {invitation && (
+                <div className="note form" data-testid="invitation-link">
+                  <h3 className="item-t">Activation link</h3>
                   <p className="small">
-                    Fetch the activation URL from the server test mailbox for{" "}
-                    <strong>{registeredEmail}</strong>.
+                    No email is sent. Copy this link and give it to{" "}
+                    <strong>{invitation.email}</strong>. It works once and is
+                    shown only now, so copy it before you close this window.
+                  </p>
+                  <p className="small">
+                    {isSafeUrl(invitation.activationUrl) ? (
+                      <a
+                        href={invitation.activationUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                      >
+                        {invitation.activationUrl}
+                      </a>
+                    ) : (
+                      <code>{invitation.activationUrl}</code>
+                    )}
+                  </p>
+                  <p className="small muted">
+                    Expires: {new Date(invitation.expiresAt).toLocaleString()}
                   </p>
                   <div>
                     <button
                       type="button"
                       className="btn btn-sm"
-                      onClick={handleGetDevLink}
-                      disabled={isFetchingDevLink}
+                      onClick={handleCopyLink}
                     >
-                      {isFetchingDevLink
-                        ? "Retrieving link…"
-                        : "Get development activation link"}
+                      Copy link
                     </button>
                   </div>
-
-                  {devLinkError && (
-                    <p role="alert" className="field-err">
-                      {devLinkError}
+                  {copyFeedback && (
+                    <p role="status" className="small">
+                      {copyFeedback}
                     </p>
-                  )}
-
-                  {devInvitation && (
-                    <div className="form">
-                      <p className="small">
-                        <strong>Activation URL:</strong>
-                      </p>
-                      <p className="small">
-                        {isSafeUrl(devInvitation.activationUrl) ? (
-                          <a
-                            href={devInvitation.activationUrl}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                          >
-                            {devInvitation.activationUrl}
-                          </a>
-                        ) : (
-                          <code>{devInvitation.activationUrl}</code>
-                        )}
-                      </p>
-                      <p className="small muted">
-                        Expires:{" "}
-                        {new Date(devInvitation.expiresAt).toLocaleString()}
-                      </p>
-                      <div>
-                        <button
-                          type="button"
-                          className="btn btn-sm"
-                          onClick={handleCopyLink}
-                        >
-                          Copy link
-                        </button>
-                      </div>
-                      {copyFeedback && (
-                        <p role="status" className="small">
-                          {copyFeedback}
-                        </p>
-                      )}
-                    </div>
                   )}
                 </div>
               )}

@@ -62,7 +62,12 @@ export function registrationRouter(
       if (process.env.NODE_ENV !== "production") {
         mailbox.set(email, { token, expiresAt: expiresAt.toISOString() });
       }
-      res.status(201).json({ employee: toPublicUser(employee) });
+      // The raw token exists only now (the database keeps a hash), so the admin
+      // gets it in this response and hands the activation link to the employee.
+      res.status(201).json({
+        employee: toPublicUser(employee),
+        invitation: { token, expiresAt: expiresAt.toISOString() },
+      });
     } catch (error) {
       // Two parallel registrations of the same email: the unique index rejects one.
       if ((error as { code?: number }).code === 11000) {
