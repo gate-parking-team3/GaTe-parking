@@ -706,6 +706,99 @@ td {
   height: 100%;
   background: var(--green-dot);
 }
+.hero-body {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  min-width: 0;
+  padding-top: var(--space-1);
+}
+.hero-lot {
+  font-size: 24px;
+  font-weight: var(--weight-strong);
+  letter-spacing: var(--tracking-tight);
+}
+.facts {
+  display: flex;
+  gap: var(--space-3) var(--space-10);
+  flex-wrap: wrap;
+  margin: 0;
+}
+.facts dt {
+  font-size: var(--text-xs);
+  color: var(--ink-3);
+  margin-bottom: 3px;
+}
+.facts dd {
+  margin: 0;
+  font-weight: var(--weight-medium);
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.hero-acts {
+  display: flex;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+  align-items: center;
+}
+/* A card whose first row needs no top rule (it sits under a section title). */
+.card.open {
+  border-top: 0;
+}
+.lot-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-6);
+  padding: 22px 0;
+  border-bottom: 1px solid var(--line);
+  color: inherit;
+  text-decoration: none;
+}
+.lot-row:last-child {
+  border-bottom: 0;
+}
+.lot-row:hover .lot-name {
+  color: var(--blue-600);
+}
+.lot-name {
+  font-size: 16.5px;
+  font-weight: var(--weight-semibold);
+}
+.free-n {
+  font-size: 28px;
+  font-weight: var(--weight-strong);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  letter-spacing: -0.02em;
+}
+.free-n span {
+  font-size: 14px;
+  font-weight: var(--weight-medium);
+  color: var(--ink-3);
+  letter-spacing: 0;
+}
+.input.plate-input {
+  font-family: var(--mono);
+  text-transform: uppercase;
+}
+.btn-ghost.is-danger {
+  color: var(--red);
+}
+.modal-f .start {
+  margin-right: auto;
+}
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.choice.three {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.choice.three label {
+  justify-content: center;
+}
 
 /* ---------- Spot tiles (lot map) ---------- */
 .tiles {
@@ -1006,6 +1099,9 @@ td {
   }
   .hero-num {
     font-size: 64px;
+  }
+  .hero-lot {
+    font-size: 19px;
   }
 }
 @media (min-width: 721px) {

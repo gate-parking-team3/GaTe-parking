@@ -4,12 +4,11 @@ import {
   isValidLicensePlate,
   LICENSE_PLATE_MAX_LENGTH,
   LICENSE_PLATE_MIN_LENGTH,
-  type EngineType,
   type Vehicle,
   type VehicleInput,
-  type VehicleSize,
 } from "../types/vehicle";
 import Icon from "./Icon";
+import VehicleFields from "./VehicleFields";
 
 type AddVehicleModalProps = {
   isOpen: boolean;
@@ -116,96 +115,12 @@ export default function AddVehicleModal({
               </div>
             )}
 
-            <div className="field">
-              <label htmlFor="vehicle-plate">License plate</label>
-              <input
-                id="vehicle-plate"
-                className="input"
-                type="text"
-                autoFocus
-                autoComplete="off"
-                placeholder="2AC 5678"
-                value={values.licensePlate}
-                onChange={(e) => setField("licensePlate", e.target.value)}
-                maxLength={LICENSE_PLATE_MAX_LENGTH * 2}
-                aria-invalid={plateError ? true : undefined}
-                aria-describedby="vehicle-plate-note"
-                required
-              />
-              {plateError ? (
-                <span id="vehicle-plate-note" className="field-err">
-                  {plateError}
-                </span>
-              ) : (
-                <span id="vehicle-plate-note" className="hint">
-                  The gate opens for this plate. For example 1AB 2345.
-                </span>
-              )}
-            </div>
-
-            <div className="row">
-              <div className="field">
-                <label htmlFor="vehicle-brand">Brand</label>
-                <input
-                  id="vehicle-brand"
-                  className="input"
-                  type="text"
-                  placeholder="Tesla"
-                  value={values.brand}
-                  onChange={(e) => setField("brand", e.target.value)}
-                  required
-                />
-              </div>
-              <div className="field">
-                <label htmlFor="vehicle-model">Model</label>
-                <input
-                  id="vehicle-model"
-                  className="input"
-                  type="text"
-                  placeholder="Model 3"
-                  value={values.model}
-                  onChange={(e) => setField("model", e.target.value)}
-                  required
-                />
-              </div>
-            </div>
-
-            <div className="row">
-              <div className="field">
-                <label htmlFor="vehicle-engine">Engine type</label>
-                <select
-                  id="vehicle-engine"
-                  className="select"
-                  value={values.engineType}
-                  onChange={(e) =>
-                    setField("engineType", e.target.value as EngineType)
-                  }
-                >
-                  <option value="combustion">Combustion</option>
-                  <option value="electric">Electric</option>
-                </select>
-                {values.engineType === "electric" && (
-                  <span className="hint">
-                    Electric vehicles can use EV spots.
-                  </span>
-                )}
-              </div>
-              <div className="field">
-                <label htmlFor="vehicle-size">Size</label>
-                <select
-                  id="vehicle-size"
-                  className="select"
-                  value={values.size}
-                  onChange={(e) =>
-                    setField("size", e.target.value as VehicleSize)
-                  }
-                >
-                  <option value="small">Small</option>
-                  <option value="standard">Standard</option>
-                  <option value="large">Large</option>
-                </select>
-              </div>
-            </div>
+            <VehicleFields
+              values={values}
+              onChange={setField}
+              plateError={plateError}
+              autoFocusPlate
+            />
           </div>
 
           <div className="modal-f">

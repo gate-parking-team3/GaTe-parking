@@ -57,14 +57,11 @@ export default function VehicleList({
     setEditing(null);
   }
 
-  if (editing) {
-    return (
-      <VehicleEditForm
-        vehicle={editing}
-        onSaved={handleSaved}
-        onCancel={() => setEditing(null)}
-      />
+  function handleRemoved(removed: Vehicle) {
+    setVehicles(
+      (current) => current?.filter((item) => item.id !== removed.id) ?? null,
     );
+    setEditing(null);
   }
 
   return (
@@ -126,6 +123,14 @@ export default function VehicleList({
             </div>
           ))}
         </div>
+      )}
+      {editing && (
+        <VehicleEditForm
+          vehicle={editing}
+          onSaved={handleSaved}
+          onCancel={() => setEditing(null)}
+          onRemoved={handleRemoved}
+        />
       )}
     </section>
   );

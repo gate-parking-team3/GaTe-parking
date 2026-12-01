@@ -4,22 +4,25 @@ import {
   isValidLicensePlate,
   LICENSE_PLATE_MAX_LENGTH,
   LICENSE_PLATE_MIN_LENGTH,
-  type EngineType,
   type Vehicle,
   type VehicleInput,
-  type VehicleSize,
 } from "../types/vehicle";
+import Modal from "./Modal";
+import VehicleFields from "./VehicleFields";
 
 type VehicleEditFormProps = {
   vehicle: Vehicle;
   onSaved: (vehicle: Vehicle) => void;
   onCancel: () => void;
+  /** Called after the vehicle was removed. Without it there is no Remove button. */
+  onRemoved?: (vehicle: Vehicle) => void;
 };
 
 export default function VehicleEditForm({
   vehicle,
   onSaved,
   onCancel,
+  onRemoved,
 }: VehicleEditFormProps) {
   const [values, setValues] = useState<VehicleInput>({
     licensePlate: vehicle.licensePlate,
@@ -28,7 +31,7 @@ export default function VehicleEditForm({
     engineType: vehicle.engineType,
     size: vehicle.size,
   });
-  const [saving, setSaving] = useState(false);
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   function setField<K extends keyof VehicleInput>(
@@ -46,7 +49,7 @@ export default function VehicleEditForm({
       );
       return;
     }
-    setSaving(true);
+    setBusy(true);
     setError(null);
     try {
       onSaved(await vehicleApi.update(vehicle.id, values));
@@ -55,77 +58,62 @@ export default function VehicleEditForm({
         err instanceof Error ? err.message : "Saving failed. Please try again.",
       );
     } finally {
-      setSaving(false);
+      setBusy(false);
+    }
+  }
+
+  async function handleRemove() {
+    setBusy(true);
+    setError(null);
+    try {
+      await vehicleApi.remove(vehicle.id);
+      onRemoved?.(vehicle);
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Removing failed. Please try again.",
+      );
+    } finally {
+      setBusy(false);
     }
   }
 
   return (
-    <form onSubmit={handleSubmit}>
-      <h2>Edit vehicle</h2>
-
-      <label>
-        License plate
-        <input
-          value={values.licensePlate}
-          onChange={(event) => setField("licensePlate", event.target.value)}
-          maxLength={LICENSE_PLATE_MAX_LENGTH * 2}
-          required
-        />
-      </label>
-
-      <label>
-        Brand
-        <input
-          value={values.brand}
-          onChange={(event) => setField("brand", event.target.value)}
-          required
-        />
-      </label>
-
-      <label>
-        Model
-        <input
-          value={values.model}
-          onChange={(event) => setField("model", event.target.value)}
-          required
-        />
-      </label>
-
-      <label>
-        Engine type
-        <select
-          value={values.engineType}
-          onChange={(event) =>
-            setField("engineType", event.target.value as EngineType)
-          }
-        >
-          <option value="combustion">Combustion</option>
-          <option value="electric">Electric</option>
-        </select>
-      </label>
-
-      <label>
-        Size
-        <select
-          value={values.size}
-          onChange={(event) =>
-            setField("size", event.target.value as VehicleSize)
-          }
-        >
-          <option value="small">Small</option>
-          <option value="standard">Standard</option>
-          <option value="large">Large</option>
-        </select>
-      </label>
-
-      {error && <p role="alert">{error}</p>}
-
-      <button type="submit" disabled={saving}>
-        {saving ? "Saving…" : "Save"}
-      </button>
-      <button type="button" onClick={onCancel} disabled={saving}>
-        Cancel
-      </button>
-    </form>
+    <Modal title="Edit vehicle" onClose={onCancel} busy={busy}>
+      <form className="form" onSubmit={handleSubmit} noValidate>
+        <div className="modal-b">
+          {error && (
+            <div role="alert" className="err">
+              {error}
+            </div>
+          )}
+          <VehicleFields values={values} onChange={setField} />
+        </div>
+        <div className="modal-f">
+          {onRemoved && (
+            <button
+              type="button"
+              className="btn btn-ghost is-danger start"
+              onClick={() => void handleRemove()}
+              disabled={busy}
+            >
+              Remove
+            </button>
+          )}
+          <button
+            type="button"
+            className="btn"
+            onClick={onCancel}
+            disabled={busy}
+          >
+            Cancel
+          </button>
+          <button type="submit" className="btn btn-primary" disabled={busy}>
+            {busy ? "Saving…" : "Save"}
+          </button>
+        </div>
+      </form>
+    </Modal>
   );
 }
