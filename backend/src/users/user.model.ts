@@ -75,6 +75,25 @@ export const mongoUserStore: UserStore = {
   async create(user: NewUser) {
     return toUser(await UserModel.create(user));
   },
+  async delete(id) {
+    if (!mongoose.isValidObjectId(id)) return false;
+    const result = await UserModel.deleteOne({ _id: id });
+    return result.deletedCount === 1;
+  },
+  async reissueInvitation(id, tokenHash, expiresAt) {
+    if (!mongoose.isValidObjectId(id)) return null;
+    const doc = await UserModel.findOneAndUpdate(
+      { _id: id, status: "pending" },
+      {
+        $set: {
+          activationTokenHash: tokenHash,
+          activationExpiresAt: expiresAt,
+        },
+      },
+      { returnDocument: "after", runValidators: true },
+    );
+    return doc ? toUser(doc) : null;
+  },
   async activateByToken(tokenHash, passwordHash, now) {
     // One atomic update, so a token cannot be used twice in parallel requests.
     const doc = await UserModel.findOneAndUpdate(

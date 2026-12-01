@@ -65,6 +65,10 @@ td {
 .faint {
   color: var(--ink-3);
 }
+.wrap {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
 .small {
   font-size: var(--text-sm);
 }

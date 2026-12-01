@@ -1,22 +1,18 @@
 import { type FormEvent, useEffect, useState } from "react";
 import { ApiError } from "../api/client";
 import { employeeApi } from "../api/employeeApi";
+import ActivationLink from "../components/ActivationLink";
+import EmployeeEditModal from "../components/EmployeeEditModal";
 import Modal from "../components/Modal";
+import StatusPill from "../components/StatusPill";
+import { useAuth } from "../context/AuthContext";
 import type { User } from "../types/auth";
 import { TableSkeleton } from "../components/Skeleton";
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-function isSafeUrl(url: string): boolean {
-  try {
-    const parsed = new URL(url);
-    return parsed.protocol === "http:" || parsed.protocol === "https:";
-  } catch {
-    return false;
-  }
-}
-
 export default function Employees() {
+  const { user: me } = useAuth();
   const [employees, setEmployees] = useState<User[]>([]);
   const [isLoadingList, setIsLoadingList] = useState(true);
   const [listError, setListError] = useState<string | null>(null);
@@ -38,11 +34,11 @@ export default function Employees() {
   // token only once, so it lives here until the modal is closed.
   const [invitation, setInvitation] = useState<{
     email: string;
-    activationUrl: string;
+    token: string;
     expiresAt: string;
   } | null>(null);
-  const [copyFeedback, setCopyFeedback] = useState<string | null>(null);
 
+  const [editingId, setEditingId] = useState<string | null>(null);
   const [inviteOpen, setInviteOpen] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
 
@@ -98,6 +94,11 @@ export default function Employees() {
       errors.email = "Please enter a valid email address.";
     }
 
+    if (!errors.email && employees.some((e) => e.email === normalizedEmail)) {
+      errors.email =
+        "Someone with this email is already invited or registered.";
+    }
+
     if (Object.keys(errors).length > 0) {
       setFieldErrors(errors);
       return;
@@ -107,7 +108,6 @@ export default function Employees() {
     setFormError(null);
     setIsSubmitting(true);
     setInvitation(null);
-    setCopyFeedback(null);
 
     try {
       const registered = await employeeApi.register({
@@ -120,7 +120,7 @@ export default function Employees() {
       setEmail("");
       setInvitation({
         email: normalizedEmail,
-        activationUrl: `${window.location.origin}/activate?token=${registered.invitation.token}`,
+        token: registered.invitation.token,
         expiresAt: registered.invitation.expiresAt,
       });
       setInvitationSuccess(
@@ -151,18 +151,6 @@ export default function Employees() {
     }
   }
 
-  async function handleCopyLink() {
-    if (!invitation) return;
-    try {
-      await navigator.clipboard.writeText(invitation.activationUrl);
-      setCopyFeedback("Activation link copied to clipboard!");
-    } catch {
-      setCopyFeedback(
-        "Could not copy automatically. Please copy the URL manually.",
-      );
-    }
-  }
-
   function closeInvite() {
     if (isSubmitting) return;
     setInviteOpen(false);
@@ -172,19 +160,9 @@ export default function Employees() {
     setFormError(null);
     setInvitationSuccess(null);
     setInvitation(null);
-    setCopyFeedback(null);
   }
 
-  function renderStatusBadge(status: User["status"]) {
-    switch (status) {
-      case "pending":
-        return <span className="pill amber">Awaiting activation</span>;
-      case "active":
-        return <span className="pill green">Active</span>;
-      case "disabled":
-        return <span className="pill gray">Disabled</span>;
-    }
-  }
+  const editing = employees.find((e) => e.id === editingId) ?? null;
 
   return (
     <>
@@ -227,6 +205,9 @@ export default function Employees() {
                     <th scope="col">Name</th>
                     <th scope="col">Role</th>
                     <th scope="col">Access</th>
+                    <th scope="col">
+                      <span className="sr-only">Actions</span>
+                    </th>
                   </tr>
                 </thead>
                 <tbody>
@@ -237,7 +218,19 @@ export default function Employees() {
                         <div className="sub">{emp.email}</div>
                       </td>
                       <td>{emp.role === "admin" ? "Administrator" : "User"}</td>
-                      <td>{renderStatusBadge(emp.status)}</td>
+                      <td>
+                        <StatusPill status={emp.status} />
+                      </td>
+                      <td>
+                        <button
+                          type="button"
+                          className="btn btn-sm"
+                          aria-label={`Edit ${emp.name}`}
+                          onClick={() => setEditingId(emp.id)}
+                        >
+                          Edit
+                        </button>
+                      </td>
                     </tr>
                   ))}
                 </tbody>
@@ -246,6 +239,23 @@ export default function Employees() {
           </div>
         )}
       </section>
+
+      {editing && (
+        <EmployeeEditModal
+          person={editing}
+          isSelf={editing.id === me?.id}
+          onClose={() => setEditingId(null)}
+          onChanged={(changed) =>
+            setEmployees((list) =>
+              list.map((e) => (e.id === changed.id ? changed : e)),
+            )
+          }
+          onDeleted={(id) => {
+            setEmployees((list) => list.filter((e) => e.id !== id));
+            setEditingId(null);
+          }}
+        />
+      )}
 
       {inviteOpen && (
         <Modal title="Invite someone" onClose={closeInvite} busy={isSubmitting}>
@@ -314,44 +324,11 @@ export default function Employees() {
               </div>
 
               {invitation && (
-                <div className="note form" data-testid="invitation-link">
-                  <h3 className="item-t">Activation link</h3>
-                  <p className="small">
-                    No email is sent. Copy this link and give it to{" "}
-                    <strong>{invitation.email}</strong>. It works once and is
-                    shown only now, so copy it before you close this window.
-                  </p>
-                  <p className="small">
-                    {isSafeUrl(invitation.activationUrl) ? (
-                      <a
-                        href={invitation.activationUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                      >
-                        {invitation.activationUrl}
-                      </a>
-                    ) : (
-                      <code>{invitation.activationUrl}</code>
-                    )}
-                  </p>
-                  <p className="small muted">
-                    Expires: {new Date(invitation.expiresAt).toLocaleString()}
-                  </p>
-                  <div>
-                    <button
-                      type="button"
-                      className="btn btn-sm"
-                      onClick={handleCopyLink}
-                    >
-                      Copy link
-                    </button>
-                  </div>
-                  {copyFeedback && (
-                    <p role="status" className="small">
-                      {copyFeedback}
-                    </p>
-                  )}
-                </div>
+                <ActivationLink
+                  email={invitation.email}
+                  token={invitation.token}
+                  expiresAt={invitation.expiresAt}
+                />
               )}
             </div>
 

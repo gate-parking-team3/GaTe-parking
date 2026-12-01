@@ -6,9 +6,13 @@ import {
   type UserChanges,
   type UserStore,
 } from "../users/user.js";
+import { noUserUsage, type UserUsage } from "../users/user.usage.js";
 
 // Mount behind requireAuth + requireRole("admin").
-export function employeesRouter(users: UserStore): Router {
+export function employeesRouter(
+  users: UserStore,
+  usage: UserUsage = noUserUsage,
+): Router {
   const router = Router();
 
   router.get("/", async (_req, res) => {
@@ -76,6 +80,31 @@ export function employeesRouter(users: UserStore): Router {
       return;
     }
     res.json({ employee: toPublicUser(updated) });
+  });
+
+  // Removes an account that has no bookings or vehicles (typically a pending invitation).
+  router.delete("/:id", async (req, res) => {
+    const target = await users.findById(req.params.id);
+    if (!target) {
+      res.status(404).json({ error: "Employee not found" });
+      return;
+    }
+    if (target.id === req.user?.id) {
+      res.status(400).json({ error: "You cannot delete your own account" });
+      return;
+    }
+    if (await usage.hasRecords(target.id)) {
+      res.status(409).json({
+        error:
+          "This person has vehicles or bookings. Disable the account instead.",
+      });
+      return;
+    }
+    if (!(await users.delete(target.id))) {
+      res.status(404).json({ error: "Employee not found" });
+      return;
+    }
+    res.status(204).end();
   });
 
   return router;

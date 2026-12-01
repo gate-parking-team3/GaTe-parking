@@ -25,6 +25,19 @@ export function memoryUserStore(initial: User[] = []): UserStore {
       users.push(created);
       return created;
     },
+    async delete(id) {
+      const index = users.findIndex((u) => u.id === id);
+      if (index === -1) return false;
+      users.splice(index, 1);
+      return true;
+    },
+    async reissueInvitation(id, tokenHash, expiresAt) {
+      const user = users.find((u) => u.id === id && u.status === "pending");
+      if (!user) return null;
+      user.activationTokenHash = tokenHash;
+      user.activationExpiresAt = expiresAt;
+      return user;
+    },
     async activateByToken(tokenHash, passwordHash, now) {
       const user = users.find(
         (u) =>

@@ -72,4 +72,58 @@ describe("employeeApi", () => {
       body: JSON.stringify({ name: "Jana Nova", email: "jana@gate.cz" }),
     });
   });
+
+  it("changes a role or status via PATCH /admin/employees/:id", async () => {
+    setToken("admin-jwt");
+    const employee = {
+      id: "e2",
+      name: "Jana",
+      email: "jana@gate.cz",
+      role: "admin" as const,
+      status: "active" as const,
+    };
+    const fetchMock = mockFetch(200, { employee });
+
+    const res = await employeeApi.update("e2", { role: "admin" });
+
+    expect(res).toEqual({ employee });
+    expect(fetchMock).toHaveBeenCalledWith("/api/admin/employees/e2", {
+      method: "PATCH",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: "Bearer admin-jwt",
+      },
+      body: JSON.stringify({ role: "admin" }),
+    });
+  });
+
+  it("deletes a person via DELETE /admin/employees/:id", async () => {
+    setToken("admin-jwt");
+    const fetchMock = mockFetch(204, undefined);
+
+    await employeeApi.remove("e2");
+
+    expect(fetchMock).toHaveBeenCalledWith("/api/admin/employees/e2", {
+      method: "DELETE",
+      headers: { Authorization: "Bearer admin-jwt" },
+      body: undefined,
+    });
+  });
+
+  it("asks for a new activation link via POST /admin/employees/:id/invitation", async () => {
+    setToken("admin-jwt");
+    const invitation = {
+      token: "c".repeat(64),
+      expiresAt: "2026-12-03T10:00:00.000Z",
+    };
+    const fetchMock = mockFetch(200, { invitation });
+
+    const res = await employeeApi.newInvitation("e2");
+
+    expect(res).toEqual({ invitation });
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/admin/employees/e2/invitation",
+      expect.objectContaining({ method: "POST" }),
+    );
+  });
 });

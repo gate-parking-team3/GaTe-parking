@@ -34,8 +34,12 @@ const seed = (): User[] => [
   },
 ];
 
-function setup() {
-  const app = createApp({ users: memoryUserStore(seed()), jwtSecret: SECRET });
+function setup(withRecords: string[] = []) {
+  const app = createApp({
+    users: memoryUserStore(seed()),
+    jwtSecret: SECRET,
+    userUsage: { hasRecords: async (id) => withRecords.includes(id) },
+  });
   const as = (id: string) => `Bearer ${signToken(id, SECRET)}`;
   return { app, admin: as("a1"), user: as("u1") };
 }
@@ -133,5 +137,54 @@ describe("admin employee endpoints", () => {
       .set("Authorization", admin)
       .send({ status: "active" });
     expect(res.status).toBe(404);
+  });
+
+  describe("deleting an employee", () => {
+    it("removes a pending invitation", async () => {
+      const { app, admin } = setup();
+      const res = await request(app)
+        .delete("/api/admin/employees/p1")
+        .set("Authorization", admin);
+      expect(res.status).toBe(204);
+      const list = await request(app)
+        .get("/api/admin/employees")
+        .set("Authorization", admin);
+      expect(list.body.employees.map((e: { id: string }) => e.id)).toEqual([
+        "a1",
+        "u1",
+      ]);
+    });
+
+    it("refuses someone who has vehicles or bookings", async () => {
+      const { app, admin } = setup(["u1"]);
+      const res = await request(app)
+        .delete("/api/admin/employees/u1")
+        .set("Authorization", admin);
+      expect(res.status).toBe(409);
+      expect(res.body.error).toMatch(/Disable the account/);
+    });
+
+    it("refuses deleting yourself and unknown people", async () => {
+      const { app, admin } = setup();
+      const self = await request(app)
+        .delete("/api/admin/employees/a1")
+        .set("Authorization", admin);
+      expect(self.status).toBe(400);
+      const unknown = await request(app)
+        .delete("/api/admin/employees/zz")
+        .set("Authorization", admin);
+      expect(unknown.status).toBe(404);
+    });
+
+    it("is admin-only", async () => {
+      const { app, user } = setup();
+      const res = await request(app)
+        .delete("/api/admin/employees/p1")
+        .set("Authorization", user);
+      expect(res.status).toBe(403);
+      expect(
+        (await request(app).delete("/api/admin/employees/p1")).status,
+      ).toBe(401);
+    });
   });
 });

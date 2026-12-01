@@ -37,6 +37,7 @@ import {
 import { createPaymentRouter } from "./payments/payment.routes.js";
 import { createHistoryRouter } from "./history/history.routes.js";
 import { mongoUserStore } from "./users/user.model.js";
+import { mongoUserUsage, type UserUsage } from "./users/user.usage.js";
 import { createVehicleRouter } from "./vehicles/vehicle.routes.js";
 import { mongoVehicleUsage } from "./vehicles/vehicle.usage.js";
 
@@ -48,6 +49,7 @@ type AppOptions = {
   spots?: AdminSpotStore;
   auditLogs?: AuditLogStore;
   lots?: ParkingLotLookup;
+  userUsage?: UserUsage;
   now?: () => Date;
 };
 
@@ -59,6 +61,7 @@ export function createApp({
   spots = mongoAdminSpotStore,
   auditLogs = mongoAuditLogStore,
   lots = mongoParkingLotLookup,
+  userUsage = mongoUserUsage,
   now = () => new Date(),
 }: AppOptions = {}) {
   const app = express();
@@ -101,7 +104,7 @@ export function createApp({
     requireAuth(users, jwtSecret),
     requireRole("admin"),
     registrationRouter(users, mailbox),
-    employeesRouter(users),
+    employeesRouter(users, userUsage),
   );
   app.use(
     "/api/admin/spots",
