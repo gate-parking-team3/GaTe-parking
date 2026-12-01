@@ -114,6 +114,27 @@ The full name (`name`, or `firstName` and `lastName` joined with a space) must b
 
 The API does not send invitation emails yet. The `invitation.token` in the 201 response is the only time the server reveals the token (the database keeps just a hash), in every environment including production. The admin app builds the activation link `<site>/activate?token=<token>` from it and the admin copies it to the employee. If the link is lost or expires, the employee has to be invited again.
 
+### `POST /api/admin/employees/:id/invitation`
+
+Admins only. Creates a new activation link for an employee who is still `pending` (for example when the first link was lost or expired). The previous link stops working at once. The response is the same `invitation` object as when registering; the raw token is shown only in this response.
+
+| Status | Body                                                                                     |
+| ------ | ---------------------------------------------------------------------------------------- |
+| 200    | `{ "invitation": { "token": string, "expiresAt": string } }`                             |
+| 404    | `{ "error": "Employee not found" }`                                                      |
+| 409    | `{ "error": "Only people who have not activated yet can get a new link" }` (not pending) |
+
+### `DELETE /api/admin/employees/:id`
+
+Admins only. Permanently removes an account. Refused for your own account and for anyone who has vehicles or reservations; disable those accounts with `PATCH` instead, so bookings and history keep pointing at a real person.
+
+| Status | Body                                                                                |
+| ------ | ----------------------------------------------------------------------------------- |
+| 204    | (empty)                                                                             |
+| 400    | `{ "error": "You cannot delete your own account" }`                                 |
+| 404    | `{ "error": "Employee not found" }`                                                 |
+| 409    | `{ "error": "This person has vehicles or bookings. Disable the account instead." }` |
+
 ### `POST /api/auth/activate`
 
 Public endpoint. Activate an account with the 64-character hexadecimal invitation token and choose a password:
