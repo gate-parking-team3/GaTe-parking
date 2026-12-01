@@ -34,6 +34,7 @@ import {
   createLotRouter,
   createReservationRouter,
 } from "./reservations/reservation.routes.js";
+import { createPaymentRouter } from "./payments/payment.routes.js";
 import { mongoUserStore } from "./users/user.model.js";
 import { createVehicleRouter } from "./vehicles/vehicle.routes.js";
 import { mongoVehicleUsage } from "./vehicles/vehicle.usage.js";
@@ -86,6 +87,7 @@ export function createApp({
       "/api/lots",
       "/api/reservations",
       "/api/notifications",
+      "/api/payments",
       "/api/dev",
     ],
     apiLimiter(rateLimits.api),
@@ -134,6 +136,11 @@ export function createApp({
     "/api/reservations",
     requireAuth(users, jwtSecret),
     createReservationRouter(),
+  );
+  app.use(
+    "/api/payments",
+    requireAuth(users, jwtSecret),
+    createPaymentRouter(),
   );
 
   app.use(jsonErrors);
