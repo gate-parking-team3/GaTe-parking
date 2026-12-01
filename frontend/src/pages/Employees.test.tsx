@@ -1,9 +1,13 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "../api/client";
 import { employeeApi } from "../api/employeeApi";
 import Employees from "./Employees";
+
+vi.mock("../context/AuthContext", () => ({
+  useAuth: () => ({ user: { id: "e1", name: "Eva Admin" } }),
+}));
 
 const mockEmployees = [
   {
@@ -368,6 +372,148 @@ describe("Employees page", () => {
 
       await screen.findByRole("alert");
       expect(screen.queryByTestId("invitation-link")).not.toBeInTheDocument();
+    });
+  });
+
+  describe("Duplicate emails", () => {
+    it("refuses an email that is already in the list without asking the server", async () => {
+      const user = userEvent.setup();
+      vi.spyOn(employeeApi, "list").mockResolvedValue({
+        employees: mockEmployees,
+      });
+      const register = vi.spyOn(employeeApi, "register");
+      render(<Employees />);
+
+      await user.click(
+        await screen.findByRole("button", { name: "Invite someone" }),
+      );
+      await user.type(screen.getByLabelText("Full name"), "Petr Again");
+      await user.type(screen.getByLabelText("Work email"), "PETR@gate.cz");
+      await user.click(
+        screen.getByRole("button", { name: "Create invitation" }),
+      );
+
+      expect(
+        await screen.findByText(/already invited or registered/),
+      ).toBeInTheDocument();
+      expect(register).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("Editing a person", () => {
+    async function open(name: string) {
+      const user = userEvent.setup();
+      vi.spyOn(employeeApi, "list").mockResolvedValue({
+        employees: mockEmployees,
+      });
+      render(<Employees />);
+      await user.click(
+        await screen.findByRole("button", { name: `Edit ${name}` }),
+      );
+      return user;
+    }
+
+    it("promotes a user to administrator and updates the table", async () => {
+      const update = vi.spyOn(employeeApi, "update").mockResolvedValue({
+        employee: {
+          id: "e2",
+          name: "Petr User",
+          email: "petr@gate.cz",
+          role: "admin",
+          status: "pending",
+        },
+      });
+      const user = await open("Petr User");
+
+      await user.click(screen.getByRole("button", { name: "Administrator" }));
+
+      expect(update).toHaveBeenCalledWith("e2", { role: "admin" });
+      expect(await screen.findAllByText("Administrator")).toHaveLength(3);
+    });
+
+    it("disables and re-enables access", async () => {
+      const update = vi.spyOn(employeeApi, "update").mockResolvedValue({
+        employee: {
+          id: "e3",
+          name: "Blocked User",
+          email: "blocked@gate.cz",
+          role: "user",
+          status: "active",
+        },
+      });
+      const user = await open("Blocked User");
+
+      await user.click(screen.getByRole("button", { name: "Enable access" }));
+
+      expect(update).toHaveBeenCalledWith("e3", { status: "active" });
+      expect(
+        await screen.findByRole("button", { name: "Disable access" }),
+      ).toBeInTheDocument();
+    });
+
+    it("locks your own row", async () => {
+      const user = await open("Eva Admin");
+      expect(screen.getByRole("note")).toHaveTextContent("This is you");
+      expect(
+        screen.getByRole("button", { name: "Disable access" }),
+      ).toBeDisabled();
+      expect(
+        screen.getByRole("button", { name: "Delete person" }),
+      ).toBeDisabled();
+      expect(user).toBeDefined();
+    });
+
+    it("creates a new activation link for a pending person", async () => {
+      const newInvitation = vi
+        .spyOn(employeeApi, "newInvitation")
+        .mockResolvedValue({
+          invitation: {
+            token: "b".repeat(64),
+            expiresAt: "2026-12-03T10:00:00.000Z",
+          },
+        });
+      const user = await open("Petr User");
+
+      await user.click(screen.getByRole("button", { name: "Create new link" }));
+
+      expect(newInvitation).toHaveBeenCalledWith("e2");
+      expect(
+        await screen.findByRole("link", {
+          name: `${window.location.origin}/activate?token=${"b".repeat(64)}`,
+        }),
+      ).toBeInTheDocument();
+    });
+
+    it("deletes only after a confirmation", async () => {
+      const remove = vi.spyOn(employeeApi, "remove").mockResolvedValue();
+      const user = await open("Petr User");
+
+      await user.click(screen.getByRole("button", { name: "Delete person" }));
+      expect(remove).not.toHaveBeenCalled();
+      await user.click(screen.getByRole("button", { name: "Yes, delete" }));
+
+      expect(remove).toHaveBeenCalledWith("e2");
+      await waitFor(() =>
+        expect(screen.queryByText("petr@gate.cz")).not.toBeInTheDocument(),
+      );
+    });
+
+    it("shows the server's reason when a delete is refused", async () => {
+      vi.spyOn(employeeApi, "remove").mockRejectedValue(
+        new ApiError(
+          "This person has vehicles or bookings. Disable the account instead.",
+          409,
+        ),
+      );
+      const user = await open("Petr User");
+
+      await user.click(screen.getByRole("button", { name: "Delete person" }));
+      await user.click(screen.getByRole("button", { name: "Yes, delete" }));
+
+      expect(await screen.findByRole("alert")).toHaveTextContent(
+        "Disable the account instead.",
+      );
+      expect(screen.getAllByText("petr@gate.cz")).toHaveLength(2);
     });
   });
 });

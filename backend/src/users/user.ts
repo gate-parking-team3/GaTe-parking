@@ -33,6 +33,15 @@ export interface UserStore {
   list(): Promise<User[]>;
   update(id: string, changes: UserChanges): Promise<User | null>;
   create(user: NewUser): Promise<User>;
+  // Removes the account. Returns false when it does not exist.
+  delete(id: string): Promise<boolean>;
+  // Replaces the open invitation of a pending account, so the old link stops working.
+  // Returns null when the account does not exist or is no longer pending.
+  reissueInvitation(
+    id: string,
+    tokenHash: string,
+    expiresAt: Date,
+  ): Promise<User | null>;
   // Activates a pending account whose unexpired invitation matches, and clears the invitation.
   activateByToken(
     tokenHash: string,

@@ -120,6 +120,57 @@ describe("employee registration", () => {
   });
 });
 
+describe("new activation link", () => {
+  async function invite() {
+    const ctx = setup();
+    const created = await request(ctx.app)
+      .post("/api/admin/employees")
+      .set("Authorization", ctx.admin)
+      .send(newEmployee);
+    return { ...ctx, id: created.body.employee.id as string, first: created };
+  }
+
+  it("replaces the old link, which then stops working", async () => {
+    const { app, admin, id, first } = await invite();
+    const again = await request(app)
+      .post(`/api/admin/employees/${id}/invitation`)
+      .set("Authorization", admin);
+    expect(again.status).toBe(200);
+    const token: string = again.body.invitation.token;
+    expect(token).toMatch(/^[a-f\d]{64}$/);
+    expect(token).not.toBe(first.body.invitation.token);
+
+    const old = await request(app)
+      .post("/api/auth/activate")
+      .send({ token: first.body.invitation.token, password: PASSWORD });
+    expect(old.status).toBe(400);
+    const fresh = await request(app)
+      .post("/api/auth/activate")
+      .send({ token, password: PASSWORD });
+    expect(fresh.status).toBe(200);
+  });
+
+  it("refuses people who already activated and unknown people", async () => {
+    const { app, admin } = setup();
+    const active = await request(app)
+      .post("/api/admin/employees/employee1/invitation")
+      .set("Authorization", admin);
+    expect(active.status).toBe(409);
+    const unknown = await request(app)
+      .post("/api/admin/employees/nobody/invitation")
+      .set("Authorization", admin);
+    expect(unknown.status).toBe(404);
+  });
+
+  it("is admin-only", async () => {
+    const { app, employee, id } = await invite();
+    const res = await request(app)
+      .post(`/api/admin/employees/${id}/invitation`)
+      .set("Authorization", employee);
+    expect(res.status).toBe(403);
+  });
+});
+
 describe("access activation", () => {
   it("activates once with the invitation and allows login", async () => {
     const { app, users, admin } = setup();

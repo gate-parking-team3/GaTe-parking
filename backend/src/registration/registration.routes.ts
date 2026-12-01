@@ -11,6 +11,16 @@ export function hashInvitation(token: string): string {
   return createHash("sha256").update(token).digest("hex");
 }
 
+// A fresh one-time token. Only its hash is stored; the raw token goes to the admin once.
+function newInvitation() {
+  const token = randomBytes(32).toString("hex");
+  return {
+    token,
+    tokenHash: hashInvitation(token),
+    expiresAt: new Date(Date.now() + INVITATION_LIFETIME_MS),
+  };
+}
+
 // Invitations "sent" in development, kept in server memory until real email exists.
 export type FakeInvitation = { token: string; expiresAt: string };
 export type FakeMailbox = Map<string, FakeInvitation>;
@@ -46,8 +56,7 @@ export function registrationRouter(
       res.status(409).json({ error: "Email already registered" });
       return;
     }
-    const token = randomBytes(32).toString("hex");
-    const expiresAt = new Date(Date.now() + INVITATION_LIFETIME_MS);
+    const { token, tokenHash, expiresAt } = newInvitation();
     try {
       const employee = await users.create({
         email,
@@ -56,7 +65,7 @@ export function registrationRouter(
         passwordHash: await hashPassword(randomBytes(32).toString("hex")),
         role: "user",
         status: "pending",
-        activationTokenHash: hashInvitation(token),
+        activationTokenHash: tokenHash,
         activationExpiresAt: expiresAt,
       });
       if (process.env.NODE_ENV !== "production") {
@@ -76,6 +85,29 @@ export function registrationRouter(
       }
       throw error;
     }
+  });
+
+  // A new activation link for someone who has not activated yet (lost or expired link).
+  // The old link stops working.
+  router.post("/:id/invitation", async (req, res) => {
+    const { token, tokenHash, expiresAt } = newInvitation();
+    const user = await users.reissueInvitation(
+      req.params.id,
+      tokenHash,
+      expiresAt,
+    );
+    if (!user) {
+      const exists = await users.findById(req.params.id);
+      res.status(exists ? 409 : 404).json({
+        error: exists
+          ? "Only people who have not activated yet can get a new link"
+          : "Employee not found",
+      });
+      return;
+    }
+    res.json({
+      invitation: { token, expiresAt: expiresAt.toISOString() },
+    });
   });
 
   return router;
