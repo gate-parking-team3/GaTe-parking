@@ -1,6 +1,7 @@
-import { Routes, Route } from "react-router";
+import { Navigate, Routes, Route } from "react-router";
 import ProtectedRoute from "./components/ProtectedRoute";
 import { AuthProvider } from "./context/AuthContext";
+import AdminLayout from "./layouts/AdminLayout";
 import RootLayout from "./layouts/RootLayout";
 import ActivityHistory from "./pages/ActivityHistory";
 import AdminSpots from "./pages/AdminSpots";
@@ -35,12 +36,12 @@ export default function App() {
             <Route path="notifications" element={<Notifications />} />
           </Route>
           <Route element={<ProtectedRoute requiredRole="admin" />}>
-            <Route path="admin/employees" element={<Employees />} />
-            <Route path="admin/spots" element={<AdminSpots />} />
-            <Route
-              path="admin/activity-history"
-              element={<ActivityHistory />}
-            />
+            <Route path="admin" element={<AdminLayout />}>
+              <Route index element={<Navigate to="spots" replace />} />
+              <Route path="employees" element={<Employees />} />
+              <Route path="spots" element={<AdminSpots />} />
+              <Route path="activity-history" element={<ActivityHistory />} />
+            </Route>
           </Route>
           <Route path="*" element={<NotFound />} />
         </Route>

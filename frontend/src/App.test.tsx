@@ -256,27 +256,29 @@ describe("Authenticated user experience", () => {
     renderApp("/admin/employees");
 
     const nav = await screen.findByRole("navigation", { name: "Admin" });
-    expect(
-      within(nav).getByRole("link", { name: "Employees" }),
-    ).toHaveAttribute("href", "/admin/employees");
+    expect(within(nav).getByRole("link", { name: "People" })).toHaveAttribute(
+      "href",
+      "/admin/employees",
+    );
     expect(within(nav).getByRole("link", { name: "Spots" })).toHaveAttribute(
       "href",
       "/admin/spots",
     );
-    expect(
-      within(nav).getByRole("link", { name: "Activity History" }),
-    ).toHaveAttribute("href", "/admin/activity-history");
+    expect(within(nav).getByRole("link", { name: "Activity" })).toHaveAttribute(
+      "href",
+      "/admin/activity-history",
+    );
     expect(
       within(screen.getByRole("navigation", { name: "Main" })).getByRole(
         "link",
         { name: "Admin" },
       ),
-    ).toHaveAttribute("href", "/admin/employees");
+    ).toHaveAttribute("href", "/admin");
     expect(
-      await screen.findByRole("heading", {
-        level: 1,
-        name: "Employee Management",
-      }),
+      await screen.findByRole("heading", { level: 1, name: "Admin" }),
+    ).toBeInTheDocument();
+    expect(
+      await screen.findByRole("button", { name: "Invite someone" }),
     ).toBeInTheDocument();
   });
 

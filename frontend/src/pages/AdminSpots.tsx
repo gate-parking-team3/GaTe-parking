@@ -6,7 +6,6 @@ import type {
   ParkingLot,
   ParkingSpot,
   ParkingSpotSize,
-  ParkingSpotStatus,
   ParkingSpotType,
 } from "../types/spot";
 
@@ -19,13 +18,13 @@ const STATUS_PILL = {
 const capitalize = (text: string) =>
   text.charAt(0).toUpperCase() + text.slice(1);
 
+// US 10: the spots of one lot, and a form to add another (recorded in the audit log).
 export default function AdminSpots() {
   const [lots, setLots] = useState<ParkingLot[] | null>(null);
   const [selectedLotId, setSelectedLotId] = useState("");
   const [spotNumber, setSpotNumber] = useState("");
   const [type, setType] = useState<ParkingSpotType>("standard");
   const [size, setSize] = useState<ParkingSpotSize>("standard");
-  const [status, setStatus] = useState<ParkingSpotStatus>("free");
 
   const [spots, setSpots] = useState<ParkingSpot[] | null>(null);
   const [isLoadingLots, setIsLoadingLots] = useState(true);
@@ -78,6 +77,15 @@ export default function AdminSpots() {
     };
   }, [selectedLotId, reloadKey]);
 
+  const selectedLot = lots?.find((lot) => lot.id === selectedLotId);
+
+  function selectLot(lotId: string) {
+    setSelectedLotId(lotId);
+    setSpots(null);
+    setError(null);
+    setSuccess(null);
+  }
+
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!selectedLotId) {
@@ -99,7 +107,7 @@ export default function AdminSpots() {
         lotId: selectedLotId,
         type,
         size,
-        status,
+        status: "free",
       });
 
       setSuccess(`Spot "${res.spot.spotNumber}" created successfully!`);
@@ -117,24 +125,25 @@ export default function AdminSpots() {
   }
 
   if (isLoadingLots) {
-    return (
-      <div className="page">
-        <p className="muted">Loading parking lots…</p>
-      </div>
-    );
+    return <p className="muted">Loading parking lots…</p>;
   }
 
   return (
-    <div className="page" aria-label="Create Parking Spot">
-      <div className="head">
-        <div>
-          <h1>Create Parking Spot</h1>
-          <p>
-            Add a new physical parking spot to a parking lot. This action is
-            recorded in the Audit Log.
-          </p>
+    <>
+      {lots && lots.length > 0 && (
+        <div className="seg" role="group" aria-label="Parking lot">
+          {lots.map((lot) => (
+            <button
+              key={lot.id}
+              type="button"
+              aria-pressed={lot.id === selectedLotId}
+              onClick={() => selectLot(lot.id)}
+            >
+              {lot.name}
+            </button>
+          ))}
         </div>
-      </div>
+      )}
 
       {error && (
         <div role="alert" className="err">
@@ -147,104 +156,16 @@ export default function AdminSpots() {
         </div>
       )}
 
-      <form onSubmit={handleSubmit} className="form card">
-        <div className="field">
-          <label htmlFor="spot-lot">Parking lot</label>
-          <select
-            id="spot-lot"
-            className="select"
-            value={selectedLotId}
-            onChange={(e) => setSelectedLotId(e.target.value)}
-            required
-          >
-            {lots?.map((lot) => (
-              <option key={lot.id} value={lot.id}>
-                {lot.name} ({lot.address})
-              </option>
-            ))}
-          </select>
-        </div>
-
-        <div className="field">
-          <label htmlFor="spot-number">Spot number</label>
-          <input
-            id="spot-number"
-            className="input"
-            type="text"
-            value={spotNumber}
-            onChange={(e) => setSpotNumber(e.target.value)}
-            placeholder="e.g. A-101"
-            required
-          />
-          <span className="hint">Letters, digits and hyphens only.</span>
-        </div>
-
-        <div className="row">
-          <div className="field">
-            <label htmlFor="spot-type">Spot type</label>
-            <select
-              id="spot-type"
-              className="select"
-              value={type}
-              onChange={(e) => setType(e.target.value as ParkingSpotType)}
-            >
-              <option value="standard">Standard</option>
-              <option value="disabled">Disabled</option>
-              <option value="ev">EV</option>
-            </select>
-          </div>
-
-          <div className="field">
-            <label htmlFor="spot-size">Size</label>
-            <select
-              id="spot-size"
-              className="select"
-              value={size}
-              onChange={(e) => setSize(e.target.value as ParkingSpotSize)}
-            >
-              <option value="small">Small</option>
-              <option value="standard">Standard</option>
-              <option value="large">Large</option>
-            </select>
-          </div>
-
-          <div className="field">
-            <label htmlFor="spot-status">Initial availability</label>
-            <select
-              id="spot-status"
-              className="select"
-              value={status}
-              onChange={(e) => setStatus(e.target.value as ParkingSpotStatus)}
-            >
-              <option value="free">Free</option>
-              <option value="reserved">Reserved</option>
-              <option value="occupied">Occupied</option>
-            </select>
-          </div>
-        </div>
-
-        <button
-          type="submit"
-          className="btn btn-primary btn-lg btn-block"
-          disabled={isSubmitting}
-        >
-          {isSubmitting ? "Creating…" : "Create Spot"}
-        </button>
-      </form>
-
-      {spots && spots.length > 0 && (
-        <section aria-label="Existing Spots in Selected Lot">
-          <h2 className="section-title">
-            Existing Spots in Selected Lot ({spots.length})
-          </h2>
-          <div className="tbl-wrap card">
+      <section className="card" aria-label="Spots">
+        {spots && spots.length > 0 && (
+          <div className="tbl-wrap">
             <table className="tbl">
               <thead>
                 <tr>
-                  <th>Spot number</th>
+                  <th>Spot</th>
                   <th>Type</th>
                   <th>Size</th>
-                  <th>Status</th>
+                  <th>Right now</th>
                 </tr>
               </thead>
               <tbody>
@@ -274,8 +195,63 @@ export default function AdminSpots() {
               </tbody>
             </table>
           </div>
-        </section>
-      )}
-    </div>
+        )}
+
+        <form className="form form-foot" onSubmit={handleSubmit} noValidate>
+          <b>Add a spot{selectedLot ? ` to ${selectedLot.name}` : ""}</b>
+          <div className="row">
+            <div className="field">
+              <label htmlFor="spot-number">Spot number</label>
+              <input
+                id="spot-number"
+                className="input"
+                type="text"
+                autoComplete="off"
+                value={spotNumber}
+                onChange={(e) => setSpotNumber(e.target.value)}
+                placeholder="A7"
+                required
+              />
+            </div>
+            <div className="field">
+              <label htmlFor="spot-type">Type</label>
+              <select
+                id="spot-type"
+                className="select"
+                value={type}
+                onChange={(e) => setType(e.target.value as ParkingSpotType)}
+              >
+                <option value="standard">Standard</option>
+                <option value="ev">EV charging</option>
+                <option value="disabled">Disabled</option>
+              </select>
+            </div>
+            <div className="field">
+              <label htmlFor="spot-size">Size</label>
+              <select
+                id="spot-size"
+                className="select"
+                value={size}
+                onChange={(e) => setSize(e.target.value as ParkingSpotSize)}
+              >
+                <option value="small">Small</option>
+                <option value="standard">Standard</option>
+                <option value="large">Large</option>
+              </select>
+            </div>
+          </div>
+          <span className="hint">Letters, digits and hyphens only.</span>
+          <div>
+            <button
+              type="submit"
+              className="btn btn-primary"
+              disabled={isSubmitting || !selectedLotId}
+            >
+              {isSubmitting ? "Adding…" : "Add spot"}
+            </button>
+          </div>
+        </form>
+      </section>
+    </>
   );
 }

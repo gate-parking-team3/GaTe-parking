@@ -1,6 +1,7 @@
 import { type FormEvent, useEffect, useState } from "react";
 import { ApiError } from "../api/client";
 import { type DevInvitationResponse, employeeApi } from "../api/employeeApi";
+import Modal from "../components/Modal";
 import type { User } from "../types/auth";
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -40,6 +41,7 @@ export default function Employees() {
   const [devLinkError, setDevLinkError] = useState<string | null>(null);
   const [copyFeedback, setCopyFeedback] = useState<string | null>(null);
 
+  const [inviteOpen, setInviteOpen] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
@@ -176,6 +178,20 @@ export default function Employees() {
     }
   }
 
+  function closeInvite() {
+    if (isSubmitting) return;
+    setInviteOpen(false);
+    setName("");
+    setEmail("");
+    setFieldErrors({});
+    setFormError(null);
+    setInvitationSuccess(null);
+    setRegisteredEmail(null);
+    setDevInvitation(null);
+    setDevLinkError(null);
+    setCopyFeedback(null);
+  }
+
   function renderStatusBadge(status: User["status"]) {
     switch (status) {
       case "pending":
@@ -188,166 +204,18 @@ export default function Employees() {
   }
 
   return (
-    <div className="page employees-page">
-      <div className="head">
-        <div>
-          <h1>Employee Management</h1>
-          <p>Register new employees and view registered staff.</p>
-        </div>
+    <>
+      <div>
+        <button
+          type="button"
+          className="btn btn-primary"
+          onClick={() => setInviteOpen(true)}
+        >
+          Invite someone
+        </button>
       </div>
 
-      {/* Registration / Invitation Form */}
-      <section className="form" aria-labelledby="register-heading">
-        <h2 id="register-heading" className="section-title">
-          Register Employee
-        </h2>
-
-        {invitationSuccess && (
-          <div className="ok-note" role="status">
-            {invitationSuccess}
-          </div>
-        )}
-
-        {formError && (
-          <div className="err" role="alert">
-            {formError}
-          </div>
-        )}
-
-        <form className="form" onSubmit={handleRegister} noValidate>
-          <div className="row">
-            <div className="field">
-              <label htmlFor="employee-name">Full Name</label>
-              <input
-                id="employee-name"
-                className="input"
-                type="text"
-                required
-                aria-invalid={fieldErrors.name ? true : undefined}
-                value={name}
-                onChange={(e) => {
-                  setName(e.target.value);
-                  if (fieldErrors.name) {
-                    setFieldErrors((prev) => ({ ...prev, name: undefined }));
-                  }
-                }}
-              />
-              {fieldErrors.name && (
-                <span role="alert" className="field-err">
-                  {fieldErrors.name}
-                </span>
-              )}
-            </div>
-
-            <div className="field">
-              <label htmlFor="employee-email">Email Address</label>
-              <input
-                id="employee-email"
-                className="input"
-                type="email"
-                required
-                aria-invalid={fieldErrors.email ? true : undefined}
-                value={email}
-                onChange={(e) => {
-                  setEmail(e.target.value);
-                  if (fieldErrors.email) {
-                    setFieldErrors((prev) => ({ ...prev, email: undefined }));
-                  }
-                }}
-              />
-              {fieldErrors.email && (
-                <span role="alert" className="field-err">
-                  {fieldErrors.email}
-                </span>
-              )}
-            </div>
-          </div>
-
-          <div>
-            <button
-              type="submit"
-              className="btn btn-primary"
-              disabled={isSubmitting}
-            >
-              {isSubmitting ? "Registering…" : "Register Employee"}
-            </button>
-          </div>
-        </form>
-
-        {/* Development-only invitation retrieval helper */}
-        {import.meta.env.DEV && registeredEmail && invitationSuccess && (
-          <div className="note form" data-testid="dev-invitation-helper">
-            <h3 className="item-t">Development Helper (Testing Only)</h3>
-            <p className="small">
-              Fetch the activation URL from the server test mailbox for{" "}
-              <strong>{registeredEmail}</strong>.
-            </p>
-            <div>
-              <button
-                type="button"
-                className="btn btn-sm"
-                onClick={handleGetDevLink}
-                disabled={isFetchingDevLink}
-              >
-                {isFetchingDevLink
-                  ? "Retrieving link…"
-                  : "Get development activation link"}
-              </button>
-            </div>
-
-            {devLinkError && (
-              <p role="alert" className="field-err">
-                {devLinkError}
-              </p>
-            )}
-
-            {devInvitation && (
-              <div className="form">
-                <p className="small">
-                  <strong>Activation URL:</strong>
-                </p>
-                <p className="small">
-                  {isSafeUrl(devInvitation.activationUrl) ? (
-                    <a
-                      href={devInvitation.activationUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                    >
-                      {devInvitation.activationUrl}
-                    </a>
-                  ) : (
-                    <code>{devInvitation.activationUrl}</code>
-                  )}
-                </p>
-                <p className="small muted">
-                  Expires: {new Date(devInvitation.expiresAt).toLocaleString()}
-                </p>
-                <div>
-                  <button
-                    type="button"
-                    className="btn btn-sm"
-                    onClick={handleCopyLink}
-                  >
-                    Copy link
-                  </button>
-                </div>
-                {copyFeedback && (
-                  <p role="status" className="small">
-                    {copyFeedback}
-                  </p>
-                )}
-              </div>
-            )}
-          </div>
-        )}
-      </section>
-
-      {/* Employee List Table */}
-      <section aria-labelledby="employees-list-heading">
-        <h2 id="employees-list-heading" className="section-title">
-          Employees
-        </h2>
-
+      <section aria-label="Employees">
         {isLoadingList ? (
           <p role="status" className="muted">
             Loading employees…
@@ -364,34 +232,195 @@ export default function Employees() {
             </button>
           </div>
         ) : employees.length === 0 ? (
-          <div className="empty">
-            <h3>No employees registered yet.</h3>
+          <div className="card">
+            <div className="empty">
+              <h3>No employees registered yet.</h3>
+            </div>
           </div>
         ) : (
-          <div className="tbl-wrap card">
-            <table className="tbl">
-              <thead>
-                <tr>
-                  <th scope="col">Name</th>
-                  <th scope="col">Email</th>
-                  <th scope="col">Role</th>
-                  <th scope="col">Status</th>
-                </tr>
-              </thead>
-              <tbody>
-                {employees.map((emp) => (
-                  <tr key={emp.id}>
-                    <td>{emp.name}</td>
-                    <td>{emp.email}</td>
-                    <td>{emp.role === "admin" ? "Administrator" : "User"}</td>
-                    <td>{renderStatusBadge(emp.status)}</td>
+          <div className="card">
+            <div className="tbl-wrap">
+              <table className="tbl">
+                <thead>
+                  <tr>
+                    <th scope="col">Name</th>
+                    <th scope="col">Role</th>
+                    <th scope="col">Access</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {employees.map((emp) => (
+                    <tr key={emp.id}>
+                      <td>
+                        <b>{emp.name}</b>
+                        <div className="sub">{emp.email}</div>
+                      </td>
+                      <td>{emp.role === "admin" ? "Administrator" : "User"}</td>
+                      <td>{renderStatusBadge(emp.status)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           </div>
         )}
       </section>
-    </div>
+
+      {inviteOpen && (
+        <Modal title="Invite someone" onClose={closeInvite} busy={isSubmitting}>
+          <form className="form" onSubmit={handleRegister} noValidate>
+            <div className="modal-b">
+              {invitationSuccess && (
+                <div className="ok-note" role="status">
+                  {invitationSuccess}
+                </div>
+              )}
+
+              {formError && (
+                <div className="err" role="alert">
+                  {formError}
+                </div>
+              )}
+
+              <div className="field">
+                <label htmlFor="employee-name">Full name</label>
+                <input
+                  id="employee-name"
+                  className="input"
+                  type="text"
+                  required
+                  autoFocus
+                  aria-invalid={fieldErrors.name ? true : undefined}
+                  value={name}
+                  onChange={(e) => {
+                    setName(e.target.value);
+                    if (fieldErrors.name) {
+                      setFieldErrors((prev) => ({ ...prev, name: undefined }));
+                    }
+                  }}
+                />
+                {fieldErrors.name && (
+                  <span role="alert" className="field-err">
+                    {fieldErrors.name}
+                  </span>
+                )}
+              </div>
+
+              <div className="field">
+                <label htmlFor="employee-email">Work email</label>
+                <input
+                  id="employee-email"
+                  className="input"
+                  type="email"
+                  required
+                  aria-invalid={fieldErrors.email ? true : undefined}
+                  value={email}
+                  onChange={(e) => {
+                    setEmail(e.target.value);
+                    if (fieldErrors.email) {
+                      setFieldErrors((prev) => ({
+                        ...prev,
+                        email: undefined,
+                      }));
+                    }
+                  }}
+                />
+                {fieldErrors.email && (
+                  <span role="alert" className="field-err">
+                    {fieldErrors.email}
+                  </span>
+                )}
+              </div>
+
+              {/* Development-only invitation retrieval helper */}
+              {import.meta.env.DEV && registeredEmail && invitationSuccess && (
+                <div className="note form" data-testid="dev-invitation-helper">
+                  <h3 className="item-t">Development helper (testing only)</h3>
+                  <p className="small">
+                    Fetch the activation URL from the server test mailbox for{" "}
+                    <strong>{registeredEmail}</strong>.
+                  </p>
+                  <div>
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      onClick={handleGetDevLink}
+                      disabled={isFetchingDevLink}
+                    >
+                      {isFetchingDevLink
+                        ? "Retrieving link…"
+                        : "Get development activation link"}
+                    </button>
+                  </div>
+
+                  {devLinkError && (
+                    <p role="alert" className="field-err">
+                      {devLinkError}
+                    </p>
+                  )}
+
+                  {devInvitation && (
+                    <div className="form">
+                      <p className="small">
+                        <strong>Activation URL:</strong>
+                      </p>
+                      <p className="small">
+                        {isSafeUrl(devInvitation.activationUrl) ? (
+                          <a
+                            href={devInvitation.activationUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                          >
+                            {devInvitation.activationUrl}
+                          </a>
+                        ) : (
+                          <code>{devInvitation.activationUrl}</code>
+                        )}
+                      </p>
+                      <p className="small muted">
+                        Expires:{" "}
+                        {new Date(devInvitation.expiresAt).toLocaleString()}
+                      </p>
+                      <div>
+                        <button
+                          type="button"
+                          className="btn btn-sm"
+                          onClick={handleCopyLink}
+                        >
+                          Copy link
+                        </button>
+                      </div>
+                      {copyFeedback && (
+                        <p role="status" className="small">
+                          {copyFeedback}
+                        </p>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+
+            <div className="modal-f">
+              <button
+                type="button"
+                className="btn"
+                onClick={closeInvite}
+                disabled={isSubmitting}
+              >
+                {invitationSuccess ? "Done" : "Cancel"}
+              </button>
+              <button
+                type="submit"
+                className="btn btn-primary"
+                disabled={isSubmitting}
+              >
+                {isSubmitting ? "Registering…" : "Create invitation"}
+              </button>
+            </div>
+          </form>
+        </Modal>
+      )}
+    </>
   );
 }

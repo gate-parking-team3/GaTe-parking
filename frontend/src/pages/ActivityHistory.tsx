@@ -38,72 +38,63 @@ export default function ActivityHistory() {
 
   if (error) {
     return (
-      <div className="page" aria-label="Activity History">
-        <div className="head">
-          <div>
-            <h1>Activity History</h1>
-          </div>
-        </div>
-        <div role="alert" className="err">
-          <p>{error}</p>
-          <button type="button" className="btn btn-sm" onClick={handleRetry}>
-            Try again
-          </button>
-        </div>
+      <div role="alert" className="err">
+        <p>{error}</p>
+        <button type="button" className="btn btn-sm" onClick={handleRetry}>
+          Try again
+        </button>
       </div>
     );
   }
 
   if (logs === null) {
+    return <p className="muted">Loading activity history…</p>;
+  }
+
+  if (logs.length === 0) {
     return (
-      <div className="page">
-        <p className="muted">Loading activity history…</p>
-      </div>
+      <section className="card" aria-label="Activity">
+        <div className="empty">
+          <p>No activity logs recorded yet.</p>
+        </div>
+      </section>
     );
   }
 
   return (
-    <div className="page" aria-label="Activity History">
-      <div className="head">
-        <div>
-          <h1>Activity History</h1>
-          <p>
-            Audit log of administrative and system actions across all users.
-          </p>
-        </div>
-      </div>
-
-      {logs.length === 0 ? (
-        <section className="card">
-          <div className="empty">
-            <p>No activity logs recorded yet.</p>
-          </div>
-        </section>
-      ) : (
-        <div className="tbl-wrap card">
-          <table className="tbl">
-            <thead>
-              <tr>
-                <th>Date / Time</th>
-                <th>User</th>
-                <th>Action</th>
+    <section className="card" aria-label="Activity">
+      <div className="tbl-wrap">
+        <table className="tbl">
+          <thead>
+            <tr>
+              <th>When</th>
+              <th>Who</th>
+              <th>What</th>
+            </tr>
+          </thead>
+          <tbody>
+            {logs.map((log) => (
+              <tr key={log.id}>
+                <td className="tabular nowrap">
+                  {new Date(log.createdAt).toLocaleString("en-GB", {
+                    day: "numeric",
+                    month: "short",
+                    hour: "2-digit",
+                    minute: "2-digit",
+                  })}
+                </td>
+                <td>
+                  <b>{log.user.name}</b>
+                  <div className="sub">{log.user.email}</div>
+                </td>
+                <td>
+                  <b>{log.action}</b>
+                </td>
               </tr>
-            </thead>
-            <tbody>
-              {logs.map((log) => (
-                <tr key={log.id} className="tabular">
-                  <td>{new Date(log.createdAt).toLocaleString()}</td>
-                  <td>
-                    <strong>{log.user.name}</strong>
-                    <span className="sub">{log.user.email}</span>
-                  </td>
-                  <td>{log.action}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-    </div>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
   );
 }

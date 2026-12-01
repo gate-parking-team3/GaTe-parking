@@ -788,6 +788,16 @@ td {
 .modal-f .start {
   margin-right: auto;
 }
+.form-foot {
+  padding: var(--space-6) 0;
+  border-top: 1px solid var(--line);
+}
+.form-foot:first-child {
+  border-top: 0;
+}
+.nowrap {
+  white-space: nowrap;
+}
 .stack {
   display: flex;
   flex-direction: column;
@@ -1150,10 +1160,8 @@ td {
   margin-bottom: 6px;
   overflow-wrap: anywhere;
 }
-.subnav {
-  max-width: var(--page-max);
-  margin: 0 auto;
-  padding: var(--space-5) var(--gutter) 0;
+.seg {
+  align-self: flex-start;
 }
 .seg a {
   display: inline-flex;

@@ -5,12 +5,6 @@ import { useAuth } from "../context/AuthContext";
 
 type Tab = { to: string; label: string; icon: IconName; end?: boolean };
 
-const adminLinks = [
-  { to: "/admin/employees", label: "Employees" },
-  { to: "/admin/spots", label: "Spots" },
-  { to: "/admin/activity-history", label: "Activity History" },
-];
-
 function initials(name: string): string {
   return (
     name
@@ -73,7 +67,7 @@ export default function RootLayout() {
     ...(isAdmin
       ? [
           {
-            to: "/admin/employees",
+            to: "/admin",
             label: "Admin",
             icon: "shield" as IconName,
           },
@@ -151,17 +145,6 @@ export default function RootLayout() {
             )}
           </div>
         </header>
-      )}
-      {user && isAdmin && inAdmin && (
-        <div className="subnav">
-          <nav className="seg" aria-label="Admin">
-            {adminLinks.map(({ to, label }) => (
-              <NavLink key={to} to={to}>
-                {label}
-              </NavLink>
-            ))}
-          </nav>
-        </div>
       )}
       <main>
         <Outlet />

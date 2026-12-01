@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { adminApi } from "../api/adminApi";
@@ -42,13 +42,38 @@ describe("AdminSpots page", () => {
 
     expect(screen.getByText("Loading parking lots…")).toBeInTheDocument();
     expect(
-      await screen.findByRole("heading", { name: "Create Parking Spot" }),
+      await screen.findByRole("group", { name: "Parking lot" }),
     ).toBeInTheDocument();
 
-    const select = screen.getByRole("combobox", { name: "Parking lot" });
-    expect(select).toHaveValue("lot-1");
-    expect(screen.getByText("North Lot (North Gate 1)")).toBeInTheDocument();
-    expect(screen.getByText("South Lot (South Gate 2)")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "North Lot" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    expect(screen.getByRole("button", { name: "South Lot" })).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    );
+    expect(screen.getByText("Add a spot to North Lot")).toBeInTheDocument();
+  });
+
+  it("lists the spots of the chosen lot with their status right now", async () => {
+    vi.spyOn(adminApi, "listLots").mockResolvedValue(mockLots);
+    const listSpots = vi
+      .spyOn(adminApi, "listSpots")
+      .mockResolvedValue({ spots: [mockCreatedSpot] });
+    const user = userEvent.setup();
+    render(<AdminSpots />);
+
+    expect(await screen.findByText("N-101")).toBeInTheDocument();
+    const table = within(screen.getByRole("table"));
+    expect(table.getByText("Large")).toBeInTheDocument();
+    expect(table.getByText("Free")).toBeInTheDocument();
+    expect(listSpots).toHaveBeenCalledWith("lot-1");
+
+    await user.click(screen.getByRole("button", { name: "South Lot" }));
+
+    expect(listSpots).toHaveBeenCalledWith("lot-2");
+    expect(screen.getByText("Add a spot to South Lot")).toBeInTheDocument();
   });
 
   it("successfully creates a new parking spot and displays success message", async () => {
@@ -61,26 +86,22 @@ describe("AdminSpots page", () => {
     const user = userEvent.setup();
     render(<AdminSpots />);
 
-    await screen.findByRole("heading", { name: "Create Parking Spot" });
+    await screen.findByRole("group", { name: "Parking lot" });
 
     await user.type(
       screen.getByRole("textbox", { name: "Spot number" }),
       "N-101",
     );
     await user.selectOptions(
-      screen.getByRole("combobox", { name: "Spot type" }),
+      screen.getByRole("combobox", { name: "Type" }),
       "ev",
     );
     await user.selectOptions(
       screen.getByRole("combobox", { name: "Size" }),
       "large",
     );
-    await user.selectOptions(
-      screen.getByRole("combobox", { name: "Initial availability" }),
-      "free",
-    );
 
-    await user.click(screen.getByRole("button", { name: "Create Spot" }));
+    await user.click(screen.getByRole("button", { name: "Add spot" }));
 
     expect(createSpy).toHaveBeenCalledWith({
       spotNumber: "N-101",
@@ -105,13 +126,13 @@ describe("AdminSpots page", () => {
     const user = userEvent.setup();
     render(<AdminSpots />);
 
-    await screen.findByRole("heading", { name: "Create Parking Spot" });
+    await screen.findByRole("group", { name: "Parking lot" });
 
     await user.type(
       screen.getByRole("textbox", { name: "Spot number" }),
       "DUP",
     );
-    await user.click(screen.getByRole("button", { name: "Create Spot" }));
+    await user.click(screen.getByRole("button", { name: "Add spot" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
       'Spot "DUP" already exists',

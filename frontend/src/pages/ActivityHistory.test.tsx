@@ -49,7 +49,13 @@ describe("ActivityHistory page", () => {
     render(<ActivityHistory />);
 
     expect(
-      await screen.findByRole("heading", { name: "Activity History" }),
+      await screen.findByRole("columnheader", { name: "When" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("columnheader", { name: "Who" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("columnheader", { name: "What" }),
     ).toBeInTheDocument();
 
     expect(screen.getByText("Hynek Manager")).toBeInTheDocument();

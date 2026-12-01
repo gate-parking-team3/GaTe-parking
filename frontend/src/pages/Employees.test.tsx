@@ -110,9 +110,10 @@ describe("Employees page", () => {
       vi.spyOn(employeeApi, "list").mockResolvedValue({ employees: [] });
 
       render(<Employees />);
+      await user.click(screen.getByRole("button", { name: "Invite someone" }));
 
       const submitBtn = screen.getByRole("button", {
-        name: "Register Employee",
+        name: "Create invitation",
       });
 
       // Submit empty
@@ -126,8 +127,8 @@ describe("Employees page", () => {
       ).toBeInTheDocument();
 
       // Fix name, leave bad email
-      const nameInput = screen.getByLabelText("Full Name");
-      const emailInput = screen.getByLabelText("Email Address");
+      const nameInput = screen.getByLabelText("Full name");
+      const emailInput = screen.getByLabelText("Work email");
 
       await user.type(nameInput, "Jana Novak");
       await user.type(emailInput, "not-an-email");
@@ -169,11 +170,12 @@ describe("Employees page", () => {
       });
 
       render(<Employees />);
+      await user.click(screen.getByRole("button", { name: "Invite someone" }));
 
-      const nameInput = screen.getByLabelText("Full Name");
-      const emailInput = screen.getByLabelText("Email Address");
+      const nameInput = screen.getByLabelText("Full name");
+      const emailInput = screen.getByLabelText("Work email");
       const submitBtn = screen.getByRole("button", {
-        name: "Register Employee",
+        name: "Create invitation",
       });
 
       await user.type(nameInput, "  Jana Novak  ");
@@ -208,14 +210,12 @@ describe("Employees page", () => {
       );
 
       render(<Employees />);
+      await user.click(screen.getByRole("button", { name: "Invite someone" }));
 
-      await user.type(screen.getByLabelText("Full Name"), "Existing User");
-      await user.type(
-        screen.getByLabelText("Email Address"),
-        "existing@gate.cz",
-      );
+      await user.type(screen.getByLabelText("Full name"), "Existing User");
+      await user.type(screen.getByLabelText("Work email"), "existing@gate.cz");
       await user.click(
-        screen.getByRole("button", { name: "Register Employee" }),
+        screen.getByRole("button", { name: "Create invitation" }),
       );
 
       expect(
@@ -242,11 +242,12 @@ describe("Employees page", () => {
       });
 
       render(<Employees />);
+      await user.click(screen.getByRole("button", { name: "Invite someone" }));
 
-      await user.type(screen.getByLabelText("Full Name"), "Karel");
-      await user.type(screen.getByLabelText("Email Address"), "karel@gate.cz");
+      await user.type(screen.getByLabelText("Full name"), "Karel");
+      await user.type(screen.getByLabelText("Work email"), "karel@gate.cz");
       await user.click(
-        screen.getByRole("button", { name: "Register Employee" }),
+        screen.getByRole("button", { name: "Create invitation" }),
       );
 
       // Invitation success is preserved
@@ -297,11 +298,12 @@ describe("Employees page", () => {
       });
 
       render(<Employees />);
+      await user.click(screen.getByRole("button", { name: "Invite someone" }));
 
-      await user.type(screen.getByLabelText("Full Name"), "Lukas");
-      await user.type(screen.getByLabelText("Email Address"), "lukas@gate.cz");
+      await user.type(screen.getByLabelText("Full name"), "Lukas");
+      await user.type(screen.getByLabelText("Work email"), "lukas@gate.cz");
       await user.click(
-        screen.getByRole("button", { name: "Register Employee" }),
+        screen.getByRole("button", { name: "Create invitation" }),
       );
 
       // The dev helper is now visible
@@ -359,11 +361,12 @@ describe("Employees page", () => {
       });
 
       render(<Employees />);
+      await user.click(screen.getByRole("button", { name: "Invite someone" }));
 
-      await user.type(screen.getByLabelText("Full Name"), "Tomas");
-      await user.type(screen.getByLabelText("Email Address"), "tomas@gate.cz");
+      await user.type(screen.getByLabelText("Full name"), "Tomas");
+      await user.type(screen.getByLabelText("Work email"), "tomas@gate.cz");
       await user.click(
-        screen.getByRole("button", { name: "Register Employee" }),
+        screen.getByRole("button", { name: "Create invitation" }),
       );
 
       const getLinkBtn = await screen.findByRole("button", {
@@ -399,11 +402,12 @@ describe("Employees page", () => {
       );
 
       render(<Employees />);
+      await user.click(screen.getByRole("button", { name: "Invite someone" }));
 
-      await user.type(screen.getByLabelText("Full Name"), "Martin");
-      await user.type(screen.getByLabelText("Email Address"), "martin@gate.cz");
+      await user.type(screen.getByLabelText("Full name"), "Martin");
+      await user.type(screen.getByLabelText("Work email"), "martin@gate.cz");
       await user.click(
-        screen.getByRole("button", { name: "Register Employee" }),
+        screen.getByRole("button", { name: "Create invitation" }),
       );
 
       const getLinkBtn = await screen.findByRole("button", {
