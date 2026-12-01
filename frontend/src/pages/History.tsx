@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { historyApi } from "../api/historyApi";
 import type { HistoryRecord } from "../types/history";
+import { ListSkeleton } from "../components/Skeleton";
 
 function formatDay(iso: string): string {
   return new Date(iso).toLocaleDateString("en-GB", {
@@ -103,7 +104,7 @@ export default function History() {
           </button>
         </div>
       ) : records === null ? (
-        <p className="muted">Loading history…</p>
+        <ListSkeleton label="Loading history…" rows={4} trail="pill" />
       ) : records.length === 0 ? (
         <section className="card">
           <div className="empty">

@@ -7,6 +7,7 @@ import {
   type NotificationSettings,
   type NotificationType,
 } from "../types/notification";
+import { ListSkeleton } from "./Skeleton";
 
 export default function NotificationSettingsForm() {
   const [settings, setSettings] = useState<NotificationSettings | null>(null);
@@ -87,7 +88,7 @@ export default function NotificationSettingsForm() {
   }
 
   if (settings === null) {
-    return <p className="muted">Loading notification settings…</p>;
+    return <ListSkeleton label="Loading notification settings…" rows={5} />;
   }
 
   const currentSettings = settings ?? DEFAULT_NOTIFICATION_SETTINGS;

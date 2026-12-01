@@ -1,6 +1,7 @@
 import { Navigate, Outlet, useLocation } from "react-router";
 import { useAuth } from "../context/AuthContext";
 import type { Role } from "../types/auth";
+import { PageSkeleton } from "./Skeleton";
 
 type ProtectedRouteProps = {
   requiredRole?: Role;
@@ -15,9 +16,7 @@ export default function ProtectedRoute({
   if (isRestoring) {
     return (
       <div className="page">
-        <p className="muted" role="status">
-          Loading…
-        </p>
+        <PageSkeleton label="Loading…" />
       </div>
     );
   }

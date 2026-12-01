@@ -3,6 +3,7 @@ import { ApiError } from "../api/client";
 import { type DevInvitationResponse, employeeApi } from "../api/employeeApi";
 import Modal from "../components/Modal";
 import type { User } from "../types/auth";
+import { TableSkeleton } from "../components/Skeleton";
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -217,9 +218,7 @@ export default function Employees() {
 
       <section aria-label="Employees">
         {isLoadingList ? (
-          <p role="status" className="muted">
-            Loading employees…
-          </p>
+          <TableSkeleton label="Loading employees…" />
         ) : listError ? (
           <div className="err" role="alert">
             <p>{listError}</p>

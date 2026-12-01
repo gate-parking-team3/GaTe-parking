@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router";
 import { notificationApi } from "../api/notificationApi";
 import type { NotificationRecord } from "../types/notification";
+import { ListSkeleton } from "./Skeleton";
 
 const TYPE_BADGES: Record<string, string> = {
   start_soon: "Starts soon",
@@ -84,7 +85,7 @@ export default function NotificationList() {
   }
 
   if (notifications === null) {
-    return <p className="muted">Loading notifications…</p>;
+    return <ListSkeleton label="Loading notifications…" rows={4} />;
   }
 
   if (notifications.length === 0) {

@@ -8,6 +8,7 @@ import type {
   ParkingSpotSize,
   ParkingSpotType,
 } from "../types/spot";
+import { TableSkeleton } from "../components/Skeleton";
 
 const STATUS_PILL = {
   free: { label: "Free", tone: "green" },
@@ -125,7 +126,7 @@ export default function AdminSpots() {
   }
 
   if (isLoadingLots) {
-    return <p className="muted">Loading parking lots…</p>;
+    return <TableSkeleton label="Loading parking lots…" cols={4} />;
   }
 
   return (

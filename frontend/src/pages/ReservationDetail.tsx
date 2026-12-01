@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router";
 import { reservationApi } from "../api/reservationApi";
 import type { Reservation } from "../types/reservation";
+import { PageSkeleton } from "../components/Skeleton";
 
 export default function ReservationDetail() {
   const { id } = useParams<{ id: string }>();
@@ -48,7 +49,11 @@ export default function ReservationDetail() {
   }, [id]);
 
   if (loading) {
-    return <p className="muted">Loading reservation…</p>;
+    return (
+      <div className="page">
+        <PageSkeleton label="Loading reservation…" />
+      </div>
+    );
   }
 
   const back = (
