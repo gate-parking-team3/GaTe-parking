@@ -20,6 +20,8 @@ import type { ParkingSpotRecord } from "../parks/parkingSpot.types.js";
 import type { ReservationRecord } from "../parks/reservation.types.js";
 import type { VehicleRecord } from "../vehicles/vehicle.types.js";
 import { notifyReservationDeleted } from "../notifications/notification.worker.js";
+import { isEntitled } from "../permits/permit.js";
+import type { PermitStore } from "../permits/permit.store.js";
 
 const ID_PATTERN = /^[a-fA-F0-9]{24}$/;
 
@@ -29,22 +31,31 @@ type Deps = {
   now: () => Date;
   // US 8: tells the owner that their reservation was deleted.
   onDeleted: (reservation: ReservationRecord) => Promise<void>;
+  // Disabled-parking permits. The default grants nobody access to disabled spots.
+  permits: Pick<PermitStore, "get">;
 };
 
 const defaults: Deps = {
+  permits: { get: async () => null },
   store: mongoReservationStore,
   vehicles: mongoVehicleRepository,
   now: () => new Date(),
   onDeleted: (reservation) => notifyReservationDeleted(reservation),
 };
 
-// Users have no "disabled parking" entitlement yet, so nobody is offered disabled spots.
-// Change this in one place once the user model gets that flag.
-const DISABLED_ALLOWED = false;
+// Disabled spots are only for users with an approved, unexpired permit.
+// Looks the permit up only when a disabled spot is actually in play.
+async function entitledToDisabled(
+  permits: Pick<PermitStore, "get">,
+  userId: string,
+  at: Date,
+): Promise<boolean> {
+  return isEntitled(await permits.get(userId), at);
+}
 
 /** Mounted at /api/lots. Needs requireAuth in front. */
 export function createLotRouter(deps: Partial<Deps> = {}): Router {
-  const { store, vehicles, now } = { ...defaults, ...deps };
+  const { store, vehicles, now, permits } = { ...defaults, ...deps };
   const router = Router();
 
   router.get(
@@ -56,7 +67,11 @@ export function createLotRouter(deps: Partial<Deps> = {}): Router {
         await Promise.all(
           lots.map(async (lot) => {
             const availability = await lotAvailability(store, lot.id, at);
-            return { ...lot, availability: availability.counts };
+            return {
+              ...lot,
+              availability: availability.counts,
+              evAvailable: availability.evAvailable,
+            };
           }),
         ),
       );
@@ -80,6 +95,7 @@ export function createLotRouter(deps: Partial<Deps> = {}): Router {
       res.json({
         ...lot,
         availability: availability.counts,
+        evAvailable: availability.evAvailable,
         spots: availability.spots,
       });
     }),
@@ -114,7 +130,9 @@ export function createLotRouter(deps: Partial<Deps> = {}): Router {
         res.status(404).json({ error: "Parking lot not found" });
         return;
       }
-      if (!vehicle || vehicle.userId !== userId) {
+      // Admins may look up spots for any user's vehicle (to edit their booking).
+      const isAdmin = req.user?.role === "admin";
+      if (!vehicle || (vehicle.userId !== userId && !isAdmin)) {
         res.status(404).json({ error: "Vehicle not found" });
         return;
       }
@@ -124,6 +142,9 @@ export function createLotRouter(deps: Partial<Deps> = {}): Router {
         store.listSpots(lotId),
         store.findBusySpotIds(lotId, window.value, now()),
       ]);
+      const disabledAllowed = spots.some((spot) => spot.type === "disabled")
+        ? await entitledToDisabled(permits, vehicle.userId, now())
+        : false;
       res.json({
         lotId,
         start: window.value.start,
@@ -132,7 +153,7 @@ export function createLotRouter(deps: Partial<Deps> = {}): Router {
           (spot) =>
             !busy.has(spot.id) &&
             spotSuitsVehicle(spot, vehicle, {
-              disabledAllowed: DISABLED_ALLOWED,
+              disabledAllowed,
               evOnly,
             }),
         ),
@@ -190,6 +211,9 @@ async function lotAvailability(
   ).length;
   return {
     spots: currentSpots,
+    evAvailable: currentSpots.filter(
+      (spot) => spot.type === "ev" && spot.status === "free",
+    ).length,
     counts: {
       total: currentSpots.length,
       available: currentSpots.length - occupiedCount - reservedCount,
@@ -201,7 +225,10 @@ async function lotAvailability(
 
 /** Mounted at /api/reservations. Needs requireAuth in front. */
 export function createReservationRouter(deps: Partial<Deps> = {}): Router {
-  const { store, vehicles, now, onDeleted } = { ...defaults, ...deps };
+  const { store, vehicles, now, onDeleted, permits } = {
+    ...defaults,
+    ...deps,
+  };
   const router = Router();
 
   // US 4: book a spot for a vehicle and a time window.
@@ -238,9 +265,10 @@ export function createReservationRouter(deps: Partial<Deps> = {}): Router {
         res.status(404).json({ error: "Parking spot not found" });
         return;
       }
-      if (
-        !spotSuitsVehicle(spot, vehicle, { disabledAllowed: DISABLED_ALLOWED })
-      ) {
+      const disabledAllowed =
+        spot.type === "disabled" &&
+        (await entitledToDisabled(permits, userId, now()));
+      if (!spotSuitsVehicle(spot, vehicle, { disabledAllowed })) {
         res
           .status(422)
           .json({ error: "This spot is not suitable for the vehicle" });
@@ -395,9 +423,11 @@ export function createReservationRouter(deps: Partial<Deps> = {}): Router {
         res.status(404).json({ error: "Parking spot not found" });
         return;
       }
-      if (
-        !spotSuitsVehicle(spot, vehicle, { disabledAllowed: DISABLED_ALLOWED })
-      ) {
+      // The reservation owner's permit counts, also when an admin edits it.
+      const disabledAllowed =
+        spot.type === "disabled" &&
+        (await entitledToDisabled(permits, reservation.userId, at));
+      if (!spotSuitsVehicle(spot, vehicle, { disabledAllowed })) {
         res
           .status(422)
           .json({ error: "This spot is not suitable for the vehicle" });

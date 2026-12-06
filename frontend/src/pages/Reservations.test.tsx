@@ -2,6 +2,8 @@ import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { ApiError } from "../api/client";
+import { historyApi } from "../api/historyApi";
+import type { HistoryRecord } from "../types/history";
 import { reservationApi } from "../api/reservationApi";
 import { vehicleApi } from "../api/vehicleApi";
 import type { CurrentReservation, ParkingLot } from "../types/reservation";
@@ -54,6 +56,29 @@ const parked: CurrentReservation = {
   },
 };
 
+const pastRecord: HistoryRecord = {
+  reservationId: "res-9",
+  sessionId: "s-9",
+  status: "completed",
+  date: new Date("2025-03-04T09:00").toISOString(),
+  entryTime: null,
+  exitTime: null,
+  spotId: "spot-9",
+  spotNumber: "B9",
+  lotId: "lot-1",
+  lotName: "Main lot",
+  amountDue: null,
+  pricePaid: null,
+  paymentStatus: null,
+};
+
+const cancelledRecord: HistoryRecord = {
+  ...pastRecord,
+  reservationId: "res-10",
+  status: "cancelled",
+  spotNumber: "C3",
+};
+
 function renderPage() {
   render(
     <MemoryRouter>
@@ -71,6 +96,10 @@ describe("Reservations", () => {
   beforeEach(() => {
     vi.spyOn(reservationApi, "current").mockResolvedValue([upcoming, parked]);
     vi.spyOn(reservationApi, "lots").mockResolvedValue(lots);
+    vi.spyOn(historyApi, "list").mockResolvedValue([
+      pastRecord,
+      cancelledRecord,
+    ]);
   });
 
   afterEach(() => {
@@ -100,6 +129,44 @@ describe("Reservations", () => {
     expect(
       within(await findRow("A2")).queryByRole("button"),
     ).not.toBeInTheDocument();
+  });
+
+  it("links each booking to its detail page", async () => {
+    renderPage();
+
+    const row = await findRow("E1");
+    expect(
+      within(row).getByRole("link", { name: "Main lot, spot E1" }),
+    ).toHaveAttribute("href", "/reservations/res-1");
+  });
+
+  it("lists past bookings with status pills and links", async () => {
+    renderPage();
+
+    const done = (await screen.findByText("Main lot, spot B9")).closest(
+      ".item",
+    ) as HTMLElement;
+    expect(within(done).getByText("Done")).toBeInTheDocument();
+    expect(
+      within(done).getByText(/^\w{3} \d{1,2} \w{3}, \d{2}:\d{2}$/),
+    ).toBeInTheDocument();
+    expect(within(done).getByRole("link")).toHaveAttribute(
+      "href",
+      "/reservations/res-9",
+    );
+    const cancelled = screen
+      .getByText("Main lot, spot C3")
+      .closest(".item") as HTMLElement;
+    expect(within(cancelled).getByText("Cancelled")).toBeInTheDocument();
+  });
+
+  it("shows an empty state for past bookings", async () => {
+    vi.spyOn(historyApi, "list").mockResolvedValue([]);
+    renderPage();
+
+    expect(
+      await screen.findByText("No past bookings yet."),
+    ).toBeInTheDocument();
   });
 
   it("shows an empty state", async () => {

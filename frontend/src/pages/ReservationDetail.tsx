@@ -1,8 +1,10 @@
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router";
+import { lotApi } from "../api/lotApi";
 import { reservationApi } from "../api/reservationApi";
 import type { Reservation } from "../types/reservation";
 import { PageSkeleton } from "../components/Skeleton";
+import { formatWindow, statusPills } from "../utils/reservationFormat";
 
 export default function ReservationDetail() {
   const { id } = useParams<{ id: string }>();
@@ -10,6 +12,7 @@ export default function ReservationDetail() {
   const [loading, setLoading] = useState(Boolean(id));
   const [error, setError] = useState<string | null>(null);
   const [notFound, setNotFound] = useState(!id);
+  const [place, setPlace] = useState<{ lot: string; spot: string | null }>();
 
   useEffect(() => {
     if (!id) return;
@@ -20,6 +23,16 @@ export default function ReservationDetail() {
         if (!ignore) {
           setReservation(data);
           setLoading(false);
+          lotApi.get(data.lotId).then(
+            (lot) => {
+              if (ignore) return;
+              const spot = lot.spots.find((item) => item.id === data.spotId);
+              setPlace({ lot: lot.name, spot: spot?.spotNumber ?? null });
+            },
+            () => {
+              // Names are optional: without them the place rows stay hidden.
+            },
+          );
         }
       },
       (err: unknown) => {
@@ -103,21 +116,27 @@ export default function ReservationDetail() {
       </div>
       <section className="card">
         <dl className="kv">
-          <dt>Reservation ID</dt>
-          <dd>{reservation.id}</dd>
+          {place && (
+            <>
+              <dt>Parking lot</dt>
+              <dd>{place.lot}</dd>
+            </>
+          )}
+          {place?.spot && (
+            <>
+              <dt>Spot</dt>
+              <dd>{place.spot}</dd>
+            </>
+          )}
           <dt>Status</dt>
-          <dd>{reservation.status}</dd>
-          <dt>Spot ID</dt>
-          <dd>{reservation.spotId}</dd>
-          <dt>Vehicle ID</dt>
-          <dd>{reservation.vehicleId}</dd>
-          <dt>Start Time</dt>
-          <dd className="tabular">
-            {new Date(reservation.startTime).toLocaleString()}
+          <dd>
+            <span className={statusPills[reservation.status][1]}>
+              {statusPills[reservation.status][0]}
+            </span>
           </dd>
-          <dt>End Time</dt>
+          <dt>When</dt>
           <dd className="tabular">
-            {new Date(reservation.endTime).toLocaleString()}
+            {formatWindow(reservation.startTime, reservation.endTime)}
           </dd>
         </dl>
       </section>

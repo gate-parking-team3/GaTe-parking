@@ -42,13 +42,18 @@ function errorMessage(err: unknown, fallback: string): string {
   return err instanceof Error ? err.message : fallback;
 }
 
-/** The booking to feature: the one in progress, else the soonest upcoming one. */
+/**
+ * The bookings to feature: every one in progress (one per parked vehicle),
+ * else the soonest upcoming one. `later` counts the upcoming bookings not shown.
+ */
 function pickFeatured(bookings: CurrentReservation[]) {
-  const parked = bookings.find((b) => b.status === "active");
-  const next = bookings.find((b) => b.status === "reserved");
-  const featured = parked ?? next ?? null;
+  const parked = bookings.filter((b) => b.status === "active");
+  const next = bookings
+    .filter((b) => b.status === "reserved")
+    .sort((a, b) => a.startTime.localeCompare(b.startTime))[0];
+  const featured = parked.length > 0 ? parked : next ? [next] : [];
   const later = bookings.filter(
-    (b) => b.status === "reserved" && b !== featured,
+    (b) => b.status === "reserved" && !featured.includes(b),
   ).length;
   return { featured, later };
 }
@@ -136,7 +141,10 @@ function Hero({
           )}
         </dl>
         <div className="hero-acts">
-          <Link className="btn btn-primary btn-lg" to="/reservations">
+          <Link
+            className="btn btn-primary btn-lg"
+            to={`/reservations/${encodeURIComponent(booking.id)}`}
+          >
             Details
           </Link>
         </div>
@@ -153,7 +161,12 @@ export default function Home() {
   const [lots, setLots] = useState<ParkingLot[] | null>(null);
   const [lotsError, setLotsError] = useState<string | null>(null);
   const [reloadCount, setReloadCount] = useState(0);
-  const [now] = useState(() => new Date());
+  const [now, setNow] = useState(() => new Date());
+
+  useEffect(() => {
+    const timer = setInterval(() => setNow(new Date()), 30000);
+    return () => clearInterval(timer);
+  }, []);
 
   useEffect(() => {
     let ignore = false;
@@ -225,7 +238,20 @@ export default function Home() {
       ) : bookings === null ? (
         <HeroSkeleton label="Loading your booking…" />
       ) : (
-        <Hero booking={featured} lots={lots ?? []} now={now} />
+        <div className="stack">
+          {featured.length === 0 ? (
+            <Hero booking={null} lots={lots ?? []} now={now} />
+          ) : (
+            featured.map((booking) => (
+              <Hero
+                key={booking.id}
+                booking={booking}
+                lots={lots ?? []}
+                now={now}
+              />
+            ))
+          )}
+        </div>
       )}
 
       <div className="stack">
@@ -265,7 +291,8 @@ export default function Home() {
                     <div className="lot-name">{lot.name}</div>
                     <div className="faint small">
                       {lot.address}
-                      {lot.evCapacity > 0 && ` · ${lot.evCapacity} EV spots`}
+                      {lot.evCapacity > 0 &&
+                        ` · ${lot.evAvailable} charger${lot.evAvailable === 1 ? "" : "s"} free`}
                     </div>
                     <div className="bar" aria-hidden="true">
                       <i style={{ width: `${percent}%` }} />

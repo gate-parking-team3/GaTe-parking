@@ -677,6 +677,7 @@ td {
   letter-spacing: -0.05em;
   color: var(--ink);
   flex: none;
+  min-width: 1.8em; /* room for 3 characters so card text lines up */
   font-variant-numeric: tabular-nums;
 }
 .hero-num.is-ev {
@@ -740,6 +741,11 @@ td {
   display: flex;
   align-items: center;
   gap: var(--space-2);
+}
+.hero + .hero {
+  margin-top: var(--space-8);
+  padding-top: var(--space-8);
+  border-top: 1px solid var(--line);
 }
 .hero-acts {
   display: flex;
@@ -1273,6 +1279,20 @@ td {
 .auth .brand {
   margin-bottom: var(--space-1);
 }
+.auth-or {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  color: var(--ink-3);
+  font-size: var(--text-xs);
+}
+.auth-or::before,
+.auth-or::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--line);
+}
 .auth-foot {
   text-align: center;
 }
@@ -1286,4 +1306,18 @@ td {
 .item-t.is-read {
   font-weight: var(--weight-medium);
   color: var(--ink-2);
+}
+
+/* Three-part availability bar (admin overview): free, reserved, occupied. */
+.bar.split {
+  display: flex;
+}
+.bar.split i {
+  flex: none;
+}
+.bar.split i.is-reserved {
+  background: var(--blue);
+}
+.bar.split i.is-occupied {
+  background: var(--slate);
 }

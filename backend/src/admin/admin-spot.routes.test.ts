@@ -504,7 +504,7 @@ describe("GET /api/admin/audit-logs", () => {
       [{ userId: "  " }, "userId must be a non-empty string"],
       [
         { actionType: "user.deleted" },
-        "actionType must be one of: spot.created",
+        "actionType must be one of: spot.created, permit.reviewed, user.approved",
       ],
       [{ dateFrom: "24-11-2026" }, "dateFrom must be an ISO date"],
       [{ dateTo: "2026-02-31" }, "dateTo must be an ISO date"],

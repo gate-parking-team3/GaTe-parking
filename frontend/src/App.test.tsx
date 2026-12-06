@@ -245,11 +245,14 @@ describe("Authenticated user experience", () => {
   it("renders Employees link and allows access for administrator", async () => {
     const adminUser: User = { ...mockUser, role: "admin", name: "Eva Admin" };
     vi.spyOn(authApi, "me").mockResolvedValue({ user: adminUser });
-    const fetchMock = vi.fn().mockResolvedValue(
-      new Response(JSON.stringify({ employees: [] }), {
-        status: 200,
-        headers: { "Content-Type": "application/json" },
-      }),
+    // A fresh Response per call: a body can only be read once.
+    const fetchMock = vi.fn().mockImplementation(() =>
+      Promise.resolve(
+        new Response(JSON.stringify({ employees: [], permits: [] }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        }),
+      ),
     );
     vi.stubGlobal("fetch", fetchMock);
 
@@ -259,6 +262,14 @@ describe("Authenticated user experience", () => {
     expect(within(nav).getByRole("link", { name: "People" })).toHaveAttribute(
       "href",
       "/admin/employees",
+    );
+    expect(within(nav).getByRole("link", { name: "Overview" })).toHaveAttribute(
+      "href",
+      "/admin/overview",
+    );
+    expect(within(nav).getByRole("link", { name: "Bookings" })).toHaveAttribute(
+      "href",
+      "/admin/bookings",
     );
     expect(within(nav).getByRole("link", { name: "Spots" })).toHaveAttribute(
       "href",
@@ -415,6 +426,7 @@ describe("Full login and redirect integration", () => {
     vi.spyOn(authApi, "me").mockResolvedValue({ user: mockUser });
     vi.spyOn(reservationApi, "current").mockResolvedValue([]);
     vi.spyOn(reservationApi, "lots").mockResolvedValue([]);
+    vi.spyOn(historyApi, "list").mockResolvedValue([]);
 
     // Anonymous user attempts to visit /reservations directly
     renderApp("/reservations");

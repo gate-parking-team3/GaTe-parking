@@ -24,7 +24,7 @@ Booking a parking spot for a vehicle and a time window (US 4), editing an upcomi
 | Blocking        | Reservations with status `reserved` or `active` hold their spot and their vehicle. `completed` and `cancelled` free them. A parking session also holds its spot: from entry to exit, and while the car is still parked, for windows starting by now (see below). |
 | One per vehicle | A vehicle cannot hold two overlapping reservations, even on different spots.                                                                                                                                                                                     |
 | Suitability     | A vehicle fits a spot of its own size or larger. EV spots are for electric cars only. Combustion cars get standard spots. Electric cars get EV and standard spots.                                                                                               |
-| Disabled spots  | Offered only to entitled users. Users have no such flag yet, so disabled spots are never offered (`DISABLED_ALLOWED` in `backend/src/reservations/reservation.routes.ts`).                                                                                       |
+| Disabled spots  | Offered and bookable (create and edit) only to users with an approved, unexpired permit, see [permits.md](permits.md). For everyone else they are left out of `available-spots` and booking them gives `422`.                                                    |
 | Spot status     | Availability for a window is computed from reservations and sessions. Booking does not change the spot's `status` field.                                                                                                                                         |
 
 The rules live in `backend/src/reservations/reservation.rules.ts` (`spotSuitsVehicle`, `windowsOverlap`, `parseTimeWindow`, `BLOCKING_STATUSES`) so other stories reuse them instead of rewriting them.
@@ -180,3 +180,41 @@ Start opens the session before switching the status, and end closes the session 
 ## Sample data
 
 `npm run seed -w backend` adds two lots ("Main lot" with 12 spots, "North lot" with 4) covering every spot type and size.
+
+## Admin: all bookings
+
+`GET /api/admin/reservations` (admin only; `401` without sign-in, `403` for a
+regular user) lists bookings of all users, newest start first.
+
+Query: `status` (`reserved|active|completed|cancelled`), `lotId`, `limit`
+(1-100, default 50), `skip` (default 0). Invalid values give `400`.
+
+```json
+[
+  {
+    "id": "6911cccc0000000000000001",
+    "status": "reserved",
+    "startTime": "2026-11-10T07:00:00.000Z",
+    "endTime": "2026-11-10T09:00:00.000Z",
+    "userId": "...",
+    "vehicleId": "...",
+    "spotId": "...",
+    "lotId": "...",
+    "user": { "id": "...", "name": "Anna", "email": "anna@example.com" },
+    "vehicle": {
+      "licensePlate": "1AB 2345",
+      "brand": "Skoda",
+      "model": "Octavia"
+    },
+    "spot": { "spotNumber": "A1" },
+    "lot": { "id": "...", "name": "Main lot" }
+  }
+]
+```
+
+`userId` (the owner), `vehicleId`, `spotId` and `lotId` are always set; the
+change form of an admin uses them, together with
+`GET /api/admin/employees/:id/vehicles` for the owner's vehicles.
+`user`, `vehicle`, `spot` and `lot` are `null` if the linked record no longer
+exists. Admins edit and delete any booking with the existing
+`PATCH /api/reservations/:id` and `DELETE /api/reservations/:id`.

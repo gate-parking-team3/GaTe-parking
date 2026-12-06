@@ -19,6 +19,7 @@ const mockLots: ParkingLot[] = [
     address: "Main Street 1",
     totalCapacity: 12,
     evCapacity: 2,
+    evAvailable: 1,
     disabledCapacity: 1,
     availability: { total: 12, available: 9, occupied: 2, reserved: 1 },
   },
@@ -28,6 +29,7 @@ const mockLots: ParkingLot[] = [
     address: "North Street 12",
     totalCapacity: 4,
     evCapacity: 0,
+    evAvailable: 0,
     disabledCapacity: 0,
     availability: { total: 4, available: 2, occupied: 1, reserved: 1 },
   },
@@ -96,8 +98,30 @@ describe("Home", () => {
     expect(screen.getByText("3AD 9012")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Details" })).toHaveAttribute(
       "href",
-      "/reservations",
+      "/reservations/r1",
     );
+  });
+
+  it("shows every parked vehicle", async () => {
+    const second: CurrentReservation = {
+      ...booking,
+      id: "r9",
+      vehicle: { ...booking.vehicle!, id: "v2", licensePlate: "5AB1234" },
+      parkingSpot: { ...booking.parkingSpot!, id: "s2", spotNumber: "B7" },
+    };
+    const upcoming = { ...booking, id: "r10", status: "reserved" as const };
+    vi.spyOn(reservationApi, "current").mockResolvedValue([
+      booking,
+      upcoming,
+      second,
+    ]);
+    vi.spyOn(lotApi, "list").mockResolvedValue(mockLots);
+    renderPage();
+
+    expect(await screen.findByLabelText("Spot A3")).toBeInTheDocument();
+    expect(screen.getByLabelText("Spot B7")).toBeInTheDocument();
+    expect(screen.getAllByText("Parked")).toHaveLength(2);
+    expect(screen.getByText(/1 more booking coming up/)).toBeInTheDocument();
   });
 
   it("features the next booking and counts the others", async () => {
@@ -132,7 +156,9 @@ describe("Home", () => {
 
     expect(await screen.findByText("Main lot")).toBeInTheDocument();
     expect(screen.getByText("North lot")).toBeInTheDocument();
-    expect(screen.getByText(/Main Street 1 · 2 EV spots/)).toBeInTheDocument();
+    expect(
+      screen.getByText(/Main Street 1 · 1 charger free/),
+    ).toBeInTheDocument();
     expect(screen.getByText("North Street 12")).toBeInTheDocument();
     expect(screen.getByText("9")).toBeInTheDocument();
     expect(screen.getByText("/ 12")).toBeInTheDocument();

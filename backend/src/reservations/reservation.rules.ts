@@ -16,7 +16,7 @@ export const START_GRACE_MS = 5 * 60 * 1000;
 export type TimeWindow = { start: Date; end: Date };
 
 export type SpotFilter = {
-  /** Disabled spots are offered only to entitled users. Users have no such flag yet, so callers pass false. */
+  /** Disabled spots are offered only to entitled users. Entitled means an approved, unexpired permit (see permits/). */
   disabledAllowed: boolean;
   /** US 4 "EV-only" filter for electric cars. */
   evOnly?: boolean;

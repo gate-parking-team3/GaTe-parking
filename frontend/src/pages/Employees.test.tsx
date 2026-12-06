@@ -9,6 +9,9 @@ vi.mock("../context/AuthContext", () => ({
   useAuth: () => ({ user: { id: "e1", name: "Eva Admin" } }),
 }));
 
+// The permit review card has its own tests and loads its own data.
+vi.mock("../components/PermitReview", () => ({ default: () => null }));
+
 const mockEmployees = [
   {
     id: "e1",
@@ -481,6 +484,26 @@ describe("Employees page", () => {
         await screen.findByRole("link", {
           name: `${window.location.origin}/activate?token=${"b".repeat(64)}`,
         }),
+      ).toBeInTheDocument();
+    });
+
+    it("approves a pending account", async () => {
+      const update = vi.spyOn(employeeApi, "update").mockResolvedValue({
+        employee: {
+          id: "e2",
+          name: "Petr User",
+          email: "petr@gate.cz",
+          role: "user",
+          status: "active",
+        },
+      });
+      const user = await open("Petr User");
+
+      await user.click(screen.getByRole("button", { name: "Approve" }));
+
+      expect(update).toHaveBeenCalledWith("e2", { status: "active" });
+      expect(
+        await screen.findByRole("button", { name: "Disable access" }),
       ).toBeInTheDocument();
     });
 

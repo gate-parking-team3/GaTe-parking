@@ -4,7 +4,10 @@ import { ParkingSessionModel } from "../parks/parkingSession.model.js";
 import { ParkingSpotModel } from "../parks/parkingSpot.model.js";
 import type { ParkingSpotRecord } from "../parks/parkingSpot.types.js";
 import { ReservationModel } from "../parks/reservation.model.js";
-import type { ReservationRecord } from "../parks/reservation.types.js";
+import type {
+  ReservationRecord,
+  ReservationStatus,
+} from "../parks/reservation.types.js";
 import { BLOCKING_STATUSES, type TimeWindow } from "./reservation.rules.js";
 
 export type ParkingLotRecord = {
@@ -66,6 +69,13 @@ export type BookingClash = "vehicle" | "spot";
 export type UpdateOutcome =
   | { ok: true; value: ReservationRecord }
   | { ok: false; conflict: UpdateConflict };
+
+export type AdminReservationQuery = {
+  status?: ReservationStatus;
+  lotId?: string;
+  limit: number;
+  skip: number;
+};
 
 // Storage boundary, so the routes can be tested without MongoDB
 // (see memory-reservation-store.ts).
@@ -131,6 +141,12 @@ export interface ReservationStore {
    */
   listCurrentByUser(userId: string, now: Date): Promise<ReservationRecord[]>;
   findById(id: string): Promise<ReservationRecord | null>;
+  /** Admin: reservations of all users, newest start first, optionally filtered. */
+  listAll(query: AdminReservationQuery): Promise<ReservationRecord[]>;
+  /** Admin: reservations (not cancelled) whose time overlaps the window. */
+  countOverlapping(window: TimeWindow): Promise<number>;
+  /** Admin: all reservations in progress (status active). */
+  listActive(): Promise<ReservationRecord[]>;
   /**
    * US 3 check-in: opens a parking session at `entryTime`, then `reserved` -> `active`.
    * Safe when two requests race (only one starts it) and when an earlier attempt stopped halfway.
@@ -399,6 +415,36 @@ export const mongoReservationStore: ReservationStore = {
     if (!mongoose.isValidObjectId(id)) return null;
     const doc = await ReservationModel.findOne({ _id: id, ...NOT_HOLD }).lean();
     return doc ? toReservation(doc) : null;
+  },
+
+  async listAll({ status, lotId, limit, skip }) {
+    const docs = await ReservationModel.find({
+      ...NOT_HOLD,
+      ...(status ? { status } : {}),
+      ...(lotId ? { lotId } : {}),
+    })
+      .sort({ startTime: -1, _id: 1 })
+      .skip(skip)
+      .limit(limit)
+      .lean();
+    return docs.map(toReservation);
+  },
+
+  async countOverlapping({ start, end }) {
+    return ReservationModel.countDocuments({
+      ...NOT_HOLD,
+      status: { $ne: "cancelled" },
+      startTime: { $lt: end },
+      endTime: { $gt: start },
+    });
+  },
+
+  async listActive() {
+    const docs = await ReservationModel.find({
+      ...NOT_HOLD,
+      status: "active",
+    }).lean();
+    return docs.map(toReservation);
   },
 
   async startParking(id, entryTime) {

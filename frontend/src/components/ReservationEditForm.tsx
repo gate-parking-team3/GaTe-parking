@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
+import { adminApi } from "../api/adminApi";
 import { reservationApi } from "../api/reservationApi";
 import { vehicleApi } from "../api/vehicleApi";
 import {
@@ -23,6 +24,8 @@ type ReservationEditFormProps = {
   reservation: EditableReservation;
   onSaved: (reservation: Reservation) => void;
   onCancel: () => void;
+  /** Admins pass the booking's owner so that owner's vehicles are offered. */
+  ownerId?: string;
 };
 
 type SpotsResult = { key: string; spots?: ParkingSpot[]; error?: string };
@@ -61,6 +64,7 @@ function EditableReservationForm({
   reservation,
   onSaved,
   onCancel,
+  ownerId,
 }: ReservationEditFormProps) {
   const [vehicles, setVehicles] = useState<Vehicle[] | null>(null);
   const [lots, setLots] = useState<ParkingLot[] | null>(null);
@@ -110,7 +114,10 @@ function EditableReservationForm({
 
   useEffect(() => {
     let ignore = false;
-    Promise.all([vehicleApi.list(), reservationApi.lots()]).then(
+    Promise.all([
+      ownerId ? adminApi.listEmployeeVehicles(ownerId) : vehicleApi.list(),
+      reservationApi.lots(),
+    ]).then(
       ([vehicleList, lotList]) => {
         if (ignore) return;
         setVehicles(vehicleList);
@@ -123,7 +130,7 @@ function EditableReservationForm({
     return () => {
       ignore = true;
     };
-  }, []);
+  }, [ownerId]);
 
   useEffect(() => {
     if (spotsKey === null || startIso === null || endIso === null) return;

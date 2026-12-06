@@ -26,6 +26,17 @@ const userSchema = new Schema(
       default: "pending",
       required: true,
     },
+    // Disabled-parking permit (see permits/). fileData is never loaded by default.
+    permit: {
+      number: { type: String },
+      validUntil: { type: String },
+      fileName: { type: String },
+      fileData: { type: String, select: false },
+      hasFile: { type: Boolean },
+      status: { type: String, enum: ["pending", "approved", "rejected"] },
+      submittedAt: { type: Date },
+      reviewedAt: { type: Date },
+    },
     // Never loaded by default, so they cannot end up in API responses.
     activationTokenHash: { type: String, select: false },
     activationExpiresAt: { type: Date, select: false },

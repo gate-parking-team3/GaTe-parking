@@ -13,6 +13,19 @@ describe("reservationApi", () => {
     expect(get).toHaveBeenCalledWith("/lots");
   });
 
+  it("lists every spot of a lot for a vehicle and time", async () => {
+    const get = vi.spyOn(apiClient, "get").mockResolvedValue([]);
+
+    await reservationApi.lotSpots("lot 1", {
+      vehicleId: "car-1",
+      start: "2099-01-10T09:00:00.000Z",
+      end: "2099-01-10T11:00:00.000Z",
+    });
+    expect(get).toHaveBeenCalledWith(
+      "/lots/lot%201/spots?vehicleId=car-1&start=2099-01-10T09%3A00%3A00.000Z&end=2099-01-10T11%3A00%3A00.000Z",
+    );
+  });
+
   it("creates a reservation with POST", async () => {
     const post = vi.spyOn(apiClient, "post").mockResolvedValue({});
     const input = {

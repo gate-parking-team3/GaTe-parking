@@ -1,4 +1,5 @@
 import { Router } from "express";
+import type { AuditLogStore } from "../audit/audit.types.js";
 import {
   ROLES,
   toPublicUser,
@@ -7,13 +8,35 @@ import {
   type UserStore,
 } from "../users/user.js";
 import { noUserUsage, type UserUsage } from "../users/user.usage.js";
+import {
+  mongoVehicleRepository,
+  type VehicleRepository,
+} from "../vehicles/vehicle.repository.js";
 
 // Mount behind requireAuth + requireRole("admin").
 export function employeesRouter(
   users: UserStore,
   usage: UserUsage = noUserUsage,
+  auditLogs?: AuditLogStore,
+  vehicles: Pick<VehicleRepository, "listByOwner"> = mongoVehicleRepository,
 ): Router {
   const router = Router();
+
+  // The employee's vehicles, in the same shape as GET /api/vehicles.
+  router.get("/:id/vehicles", async (req, res) => {
+    const user = await users.findById(req.params.id);
+    if (!user) {
+      res.status(404).json({ error: "Employee not found" });
+      return;
+    }
+    const list = await vehicles.listByOwner(user.id);
+    res.json(
+      list.map((vehicle) => ({
+        ...vehicle,
+        evCharging: vehicle.engineType === "electric",
+      })),
+    );
+  });
 
   router.get("/", async (_req, res) => {
     const all = await users.list();
@@ -78,6 +101,18 @@ export function employeesRouter(
     if (!updated) {
       res.status(404).json({ error: "Employee not found" });
       return;
+    }
+    if (
+      auditLogs &&
+      target.status === "pending" &&
+      updated.status === "active"
+    ) {
+      await auditLogs.append({
+        userId: req.user!.id,
+        action: `Approved account of ${updated.email}`,
+        actionType: "user.approved",
+        createdAt: new Date(),
+      });
     }
     res.json({ employee: toPublicUser(updated) });
   });

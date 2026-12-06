@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router";
+import { historyApi } from "../api/historyApi";
 import { reservationApi } from "../api/reservationApi";
 import Icon from "../components/Icon";
 import Modal from "../components/Modal";
@@ -11,32 +12,12 @@ import {
   isEditableReservation,
   type CurrentReservation,
   type ParkingLot,
-  type ReservationStatus,
 } from "../types/reservation";
+import { formatWindow, statusPills } from "../utils/reservationFormat";
 import { ListSkeleton } from "../components/Skeleton";
-
-// Status labels and pill colours from docs/design-system.md.
-const statusPills: Record<ReservationStatus, [string, string]> = {
-  reserved: ["Booked", "pill blue"],
-  active: ["Parked", "pill green"],
-  completed: ["Done", "pill gray"],
-  cancelled: ["Cancelled", "pill gray"],
-};
+import type { HistoryRecord } from "../types/history";
 
 const TOAST_MS = 4000;
-
-function formatWindow(startTime: string, endTime: string): string {
-  const start = new Date(startTime);
-  const end = new Date(endTime);
-  const day = start.toLocaleDateString("en-GB", {
-    weekday: "short",
-    day: "numeric",
-    month: "short",
-  });
-  const time = (date: Date) =>
-    date.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
-  return `${day}, ${time(start)}–${time(end)}`;
-}
 
 function errorMessage(err: unknown, fallback: string): string {
   return err instanceof Error ? err.message : fallback;
@@ -57,6 +38,16 @@ function toEditable(booking: CurrentReservation): EditableReservation | null {
   };
 }
 
+function pastWindow(record: HistoryRecord): string {
+  const start = record.entryTime ?? record.date;
+  return formatWindow(start, record.entryTime ? record.exitTime : null);
+}
+
+function pastWhere(record: HistoryRecord): string {
+  if (!record.spotNumber) return record.lotName ?? "Unknown spot";
+  return `${record.lotName ? `${record.lotName}, ` : ""}spot ${record.spotNumber}`;
+}
+
 // US 6 and US 11: the user's upcoming bookings, each with Change and Delete.
 export default function Reservations() {
   const [bookings, setBookings] = useState<CurrentReservation[] | null>(null);
@@ -67,6 +58,8 @@ export default function Reservations() {
   const [deleting, setDeleting] = useState<CurrentReservation | null>(null);
   const [deleteBusy, setDeleteBusy] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [past, setPast] = useState<HistoryRecord[] | null>(null);
+  const [pastError, setPastError] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
 
   useEffect(() => {
@@ -89,6 +82,23 @@ export default function Reservations() {
   }, [reloadCount]);
 
   useEffect(() => {
+    let ignore = false;
+    historyApi.list().then(
+      (list) => {
+        if (!ignore) setPast(list);
+      },
+      (err: unknown) => {
+        if (!ignore) {
+          setPastError(errorMessage(err, "Loading failed. Please try again."));
+        }
+      },
+    );
+    return () => {
+      ignore = true;
+    };
+  }, [reloadCount]);
+
+  useEffect(() => {
     if (toast === null) return;
     const timer = setTimeout(() => setToast(null), TOAST_MS);
     return () => clearTimeout(timer);
@@ -96,6 +106,7 @@ export default function Reservations() {
 
   function reload() {
     setError(null);
+    setPastError(null);
     setReloadCount((count) => count + 1);
   }
 
@@ -175,7 +186,9 @@ export default function Reservations() {
               <div key={booking.id} className="item">
                 <div className="grow">
                   <div className="item-t">
-                    {where(booking)}
+                    <Link to={`/reservations/${booking.id}`}>
+                      {where(booking)}
+                    </Link>
                     {booking.parkingSpot?.type === "ev" && (
                       <span className="ev">
                         <Icon name="bolt" />
@@ -218,6 +231,42 @@ export default function Reservations() {
               </div>
             );
           })}
+        </section>
+      )}
+
+      <h2 className="section-title">Past</h2>
+      {pastError ? (
+        <div role="alert" className="err">
+          <p>{pastError}</p>
+          <button type="button" className="btn btn-sm" onClick={reload}>
+            Try again
+          </button>
+        </div>
+      ) : past === null ? (
+        <ListSkeleton label="Loading past bookings" rows={2} trail="pill" />
+      ) : past.length === 0 ? (
+        <section className="card">
+          <div className="empty">
+            <p>No past bookings yet.</p>
+          </div>
+        </section>
+      ) : (
+        <section className="card" aria-label="Past bookings">
+          {past.map((record) => (
+            <div key={record.reservationId} className="item">
+              <div className="grow">
+                <div className="item-t">
+                  <Link to={`/reservations/${record.reservationId}`}>
+                    {pastWhere(record)}
+                  </Link>
+                </div>
+                <div className="item-s tabular">{pastWindow(record)}</div>
+              </div>
+              <span className="pill gray">
+                {record.status === "cancelled" ? "Cancelled" : "Done"}
+              </span>
+            </div>
+          ))}
         </section>
       )}
 

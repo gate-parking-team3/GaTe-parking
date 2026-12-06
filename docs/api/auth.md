@@ -44,6 +44,17 @@ Body: `{ "email": "petr@gate.cz", "password": "..." }`. The email is case-insens
 | 401    | `Wrong email or password` (same message for an unknown email) |
 | 403    | `Account is waiting for approval` or `Account is disabled`    |
 
+### `POST /api/auth/register`
+
+Public self-registration. Body: `{ "name": "Eva Nova", "email": "eva@gate.cz", "password": "..." }` and nothing else (any other field, such as `role` or `status`, is refused with 400). Name 2-150 characters, email valid and at most 254 characters (trimmed, lower-cased), password at least 8 characters and at most 72 bytes. The account is always created with role `user` and status `pending`, so it cannot sign in (login answers 403 `Account is waiting for approval`) until an admin approves it with `PATCH /api/admin/employees/:id` and `{ "status": "active" }` (written to the audit log as `user.approved`). Rate limited to 10 registrations per IP per 15 minutes.
+
+| Status | Body                                                         |
+| ------ | ------------------------------------------------------------ |
+| 201    | `{ "user": { "id", "name", "email", "status": "pending" } }` |
+| 400    | Invalid or unknown fields                                    |
+| 409    | `Email already registered`                                   |
+| 429    | Too many registrations                                       |
+
 ### `GET /api/auth/me`
 
 Signed-in users. Returns `{ "user": User }`, or 401 when the token is missing, invalid or expired, or the account is no longer active.
@@ -55,6 +66,10 @@ Admins only (401 when not signed in, 403 for non-admins). Returns `{ "employees"
 ### `GET /api/admin/employees/:id`
 
 Admins only. Returns `{ "employee": User }`, or 404.
+
+### `GET /api/admin/employees/:id/vehicles`
+
+Admins only. Returns the employee's vehicles in the same shape as `GET /api/vehicles` (including `evCharging`), or 404 when the employee does not exist.
 
 ### `PATCH /api/admin/employees/:id`
 

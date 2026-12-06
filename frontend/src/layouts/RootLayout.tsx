@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, NavLink, Outlet, useLocation } from "react-router";
 import Icon, { type IconName } from "../components/Icon";
+import { notificationApi } from "../api/notificationApi";
 import { useAuth } from "../context/AuthContext";
 
 type Tab = { to: string; label: string; icon: IconName; end?: boolean };
@@ -37,6 +38,31 @@ export default function RootLayout() {
   const setMenuOpen = (open: boolean) => setMenuAt(open ? pathname : null);
   const menuRef = useRef<HTMLDivElement>(null);
 
+  // Unread notification count for the bell: on sign-in, on every route
+  // change and once a minute. Errors are ignored; the bell just shows no badge.
+  const [unread, setUnread] = useState(0);
+  const signedIn = Boolean(user);
+  useEffect(() => {
+    if (!signedIn) return;
+    let ignore = false;
+    const load = () => {
+      notificationApi.list().then(
+        (items) => {
+          if (!ignore && Array.isArray(items)) {
+            setUnread(items.filter((item) => item.readAt === null).length);
+          }
+        },
+        () => {},
+      );
+    };
+    load();
+    const timer = setInterval(load, 60000);
+    return () => {
+      ignore = true;
+      clearInterval(timer);
+    };
+  }, [signedIn, pathname]);
+
   // Close the account menu on Escape and on outside click.
   useEffect(() => {
     if (!menuOpen) return;
@@ -55,7 +81,10 @@ export default function RootLayout() {
   }, [menuOpen]);
 
   // Sign-in and activation are full-screen cards with their own brand.
-  const isAuthScreen = pathname === "/login" || pathname === "/activate";
+  const isAuthScreen =
+    pathname === "/login" ||
+    pathname === "/activate" ||
+    pathname === "/register";
   const isAdmin = user?.role === "admin";
   const inAdmin = pathname.startsWith("/admin");
 
@@ -104,9 +133,16 @@ export default function RootLayout() {
                   <NavLink
                     to="/notifications"
                     className={({ isActive }) => `bell ${isActive ? "on" : ""}`}
-                    aria-label="Notifications"
+                    aria-label={
+                      unread > 0
+                        ? `Notifications, ${unread} unread`
+                        : "Notifications"
+                    }
                   >
                     <Icon name="bell" />
+                    {unread > 0 && (
+                      <b aria-hidden="true">{unread > 99 ? "99+" : unread}</b>
+                    )}
                   </NavLink>
                   <button
                     type="button"
@@ -124,6 +160,10 @@ export default function RootLayout() {
                         <b>{user.name}</b>
                         <div className="faint small">{user.email}</div>
                       </div>
+                      <Link to="/account" role="menuitem">
+                        <Icon name="user" small />
+                        Your account
+                      </Link>
                       <Link to="/history" role="menuitem">
                         <Icon name="cal" small />
                         History

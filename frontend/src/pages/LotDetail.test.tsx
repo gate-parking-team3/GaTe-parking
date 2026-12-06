@@ -12,6 +12,7 @@ const mockLotDetail: ParkingLotDetail = {
   address: "Main Street 1",
   totalCapacity: 4,
   evCapacity: 2,
+  evAvailable: 1,
   disabledCapacity: 1,
   availability: {
     total: 4,
