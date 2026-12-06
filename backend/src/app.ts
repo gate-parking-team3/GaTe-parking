@@ -92,6 +92,7 @@ export function createApp({
   // The permit upload carries a file, so only this signed-in route gets a bigger body limit.
   app.use(
     "/api/me/permit",
+    apiLimiter(rateLimits.api),
     requireAuth(users, jwtSecret),
     express.json({ limit: "2.5mb" }),
   );
@@ -115,7 +116,6 @@ export function createApp({
   app.use(
     [
       "/api/auth",
-      "/api/me",
       "/api/admin",
       "/api/vehicles",
       "/api/lots",
