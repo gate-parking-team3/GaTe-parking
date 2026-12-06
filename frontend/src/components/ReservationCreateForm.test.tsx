@@ -4,11 +4,7 @@ import { MemoryRouter } from "react-router";
 import { ApiError } from "../api/client";
 import { reservationApi } from "../api/reservationApi";
 import { vehicleApi } from "../api/vehicleApi";
-import type {
-  ParkingLot,
-  ParkingSpot,
-  Reservation,
-} from "../types/reservation";
+import type { ParkingLot, LotSpot, Reservation } from "../types/reservation";
 import type { Vehicle } from "../types/vehicle";
 import ReservationCreateForm from "./ReservationCreateForm";
 
@@ -54,22 +50,26 @@ const lots: ParkingLot[] = [
   },
 ];
 
-const spotA1: ParkingSpot = {
+const spotA1: LotSpot = {
   id: "spot-1",
   spotNumber: "A1",
   lotId: "lot-1",
   type: "standard",
   size: "large",
-  status: "free",
+  state: "free",
+  available: true,
+  reason: null,
 };
 
-const spotE1: ParkingSpot = {
+const spotE1: LotSpot = {
   id: "spot-2",
   spotNumber: "E1",
   lotId: "lot-1",
   type: "ev",
   size: "standard",
-  status: "free",
+  state: "free",
+  available: true,
+  reason: null,
 };
 
 const created: Reservation = {
@@ -106,10 +106,7 @@ describe("ReservationCreateForm", () => {
     vi.spyOn(vehicleApi, "list").mockResolvedValue([octavia, enyaq]);
     vi.spyOn(reservationApi, "lots").mockResolvedValue(lots);
     vi.spyOn(reservationApi, "mine").mockResolvedValue([]);
-    vi.spyOn(reservationApi, "availableSpots").mockResolvedValue([
-      spotA1,
-      spotE1,
-    ]);
+    vi.spyOn(reservationApi, "lotSpots").mockResolvedValue([spotA1, spotE1]);
   });
 
   afterEach(() => {
@@ -142,27 +139,74 @@ describe("ReservationCreateForm", () => {
     expect(screen.getByText("2 spots free for your vehicle.")).toBeVisible();
   });
 
+  it("greys out spots that cannot be booked and says why", async () => {
+    vi.spyOn(reservationApi, "lotSpots").mockResolvedValue([
+      spotA1,
+      { ...spotE1, available: false, reason: "ev_only" },
+      {
+        ...spotA1,
+        id: "spot-3",
+        spotNumber: "A2",
+        available: false,
+        reason: "taken",
+      },
+      {
+        ...spotA1,
+        id: "spot-4",
+        spotNumber: "A3",
+        available: false,
+        reason: "too_small",
+      },
+      {
+        ...spotA1,
+        id: "spot-5",
+        spotNumber: "D1",
+        available: false,
+        reason: "permit_needed",
+      },
+    ]);
+    renderForm();
+    await fillWindow();
+
+    expect(
+      await screen.findByRole("button", { name: "Spot A1" }),
+    ).toBeEnabled();
+    expect(screen.getByText("1 spot free for your vehicle.")).toBeVisible();
+    const taken = screen.getByRole("button", { name: "Spot A2, Taken" });
+    expect(taken).toBeDisabled();
+    expect(taken).toHaveTextContent("Taken");
+    expect(
+      screen.getByRole("button", { name: "Spot E1, EV, EV only" }),
+    ).toBeDisabled();
+    expect(
+      screen.getByRole("button", { name: "Spot A3, Too small" }),
+    ).toBeDisabled();
+    expect(
+      screen.getByRole("button", { name: "Spot D1, Permit needed" }),
+    ).toBeDisabled();
+  });
+
   it("asks for free spots for the chosen vehicle, lot and time", async () => {
     const user = userEvent.setup();
     renderForm();
     await fillWindow();
     await screen.findByRole("button", { name: "Spot A1" });
 
-    expect(reservationApi.availableSpots).toHaveBeenLastCalledWith("lot-1", {
+    expect(reservationApi.lotSpots).toHaveBeenLastCalledWith("lot-1", {
       vehicleId: "car-1",
       start: startTime,
       end: endTime,
     });
 
     await user.click(screen.getByRole("button", { name: "North lot" }));
-    expect(reservationApi.availableSpots).toHaveBeenLastCalledWith("lot-2", {
+    expect(reservationApi.lotSpots).toHaveBeenLastCalledWith("lot-2", {
       vehicleId: "car-1",
       start: startTime,
       end: endTime,
     });
 
     await user.click(screen.getByRole("radio", { name: /Enyaq/ }));
-    expect(reservationApi.availableSpots).toHaveBeenLastCalledWith("lot-2", {
+    expect(reservationApi.lotSpots).toHaveBeenLastCalledWith("lot-2", {
       vehicleId: "car-2",
       start: startTime,
       end: endTime,
@@ -218,7 +262,7 @@ describe("ReservationCreateForm", () => {
     expect(
       screen.queryByRole("button", { name: "Spot A1" }),
     ).not.toBeInTheDocument();
-    expect(reservationApi.availableSpots).not.toHaveBeenCalledWith(
+    expect(reservationApi.lotSpots).not.toHaveBeenCalledWith(
       "lot-1",
       expect.objectContaining({ start: expect.any(String), end: startTime }),
     );
@@ -290,7 +334,7 @@ describe("ReservationCreateForm", () => {
   });
 
   it("says when no spot is free", async () => {
-    vi.spyOn(reservationApi, "availableSpots").mockResolvedValue([]);
+    vi.spyOn(reservationApi, "lotSpots").mockResolvedValue([]);
     renderForm();
     await fillWindow();
 
@@ -308,7 +352,7 @@ describe("ReservationCreateForm", () => {
     await fillWindow();
 
     await user.click(await screen.findByRole("button", { name: "Spot A1" }));
-    const lookups = vi.mocked(reservationApi.availableSpots).mock.calls.length;
+    const lookups = vi.mocked(reservationApi.lotSpots).mock.calls.length;
     await user.click(screen.getByRole("button", { name: "Book spot A1" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
@@ -317,7 +361,7 @@ describe("ReservationCreateForm", () => {
     expect(
       await screen.findByRole("button", { name: "Spot A1" }),
     ).toBeInTheDocument();
-    expect(reservationApi.availableSpots).toHaveBeenCalledTimes(lookups + 1);
+    expect(reservationApi.lotSpots).toHaveBeenCalledTimes(lookups + 1);
     expect(onCreated).not.toHaveBeenCalled();
   });
 

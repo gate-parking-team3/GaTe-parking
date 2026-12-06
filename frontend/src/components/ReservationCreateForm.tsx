@@ -3,9 +3,10 @@ import { Link } from "react-router";
 import { reservationApi } from "../api/reservationApi";
 import { vehicleApi } from "../api/vehicleApi";
 import type {
+  LotSpot,
   ParkingLot,
-  ParkingSpot,
   Reservation,
+  SpotReason,
 } from "../types/reservation";
 import type { Vehicle } from "../types/vehicle";
 import Icon from "./Icon";
@@ -16,7 +17,15 @@ type ReservationCreateFormProps = {
   onCreated: (reservation: Reservation) => void;
 };
 
-type SpotsResult = { key: string; spots?: ParkingSpot[]; error?: string };
+type SpotsResult = { key: string; spots?: LotSpot[]; error?: string };
+
+// Why a tile is greyed out, as shown on it.
+const reasonLabels: Record<SpotReason, string> = {
+  taken: "Taken",
+  ev_only: "EV only",
+  too_small: "Too small",
+  permit_needed: "Permit needed",
+};
 
 // A booking can start up to five minutes ago, so "now" in the form is forgiving.
 const GRACE_MS = 5 * 60 * 1000;
@@ -142,7 +151,8 @@ export default function ReservationCreateForm({
       : null;
   const currentSpots = spotsResult?.key === spotsKey ? spotsResult : null;
   const loadingSpots = spotsKey !== null && currentSpots === null;
-  const availableSpots = currentSpots?.spots ?? [];
+  const allSpots = currentSpots?.spots ?? [];
+  const availableSpots = allSpots.filter((spot) => spot.available);
   const selectedSpot = vehicleClash
     ? undefined
     : availableSpots.find((spot) => spot.id === spotId);
@@ -197,7 +207,7 @@ export default function ReservationCreateForm({
     }
     let ignore = false;
     reservationApi
-      .availableSpots(selectedLotId, {
+      .lotSpots(selectedLotId, {
         vehicleId: selectedVehicle.id,
         start: startIso,
         end: endIso,
@@ -405,7 +415,7 @@ export default function ReservationCreateForm({
           <div role="alert" className="err">
             {currentSpots.error}
           </div>
-        ) : availableSpots.length === 0 ? (
+        ) : allSpots.length === 0 ? (
           <p className="muted small">
             Nothing free for your vehicle at this time. Try the other lot or
             another time.
@@ -413,19 +423,24 @@ export default function ReservationCreateForm({
         ) : (
           <>
             <p className="muted small">
-              {availableSpots.length} spot
-              {availableSpots.length === 1 ? "" : "s"} free for your vehicle.
+              {availableSpots.length === 0
+                ? "Nothing free for your vehicle at this time. Try the other lot or another time."
+                : `${availableSpots.length} spot${availableSpots.length === 1 ? "" : "s"} free for your vehicle.`}
             </p>
             <div className="tiles">
-              {availableSpots.map((spot) => {
+              {allSpots.map((spot) => {
                 const selected = spot.id === selectedSpot?.id;
+                const reason = spot.available
+                  ? null
+                  : reasonLabels[spot.reason ?? "taken"];
                 return (
                   <button
                     key={spot.id}
                     type="button"
                     className={selected ? "tile sel" : "tile"}
                     aria-pressed={selected}
-                    aria-label={`Spot ${spot.spotNumber}${spot.type === "ev" ? ", EV" : ""}`}
+                    aria-label={`Spot ${spot.spotNumber}${spot.type === "ev" ? ", EV" : ""}${reason ? `, ${reason}` : ""}`}
+                    disabled={!spot.available}
                     onClick={() => setSpotId(spot.id)}
                   >
                     <span className="tile-n">
@@ -433,12 +448,16 @@ export default function ReservationCreateForm({
                       {spot.type === "ev" && <Icon name="bolt" />}
                     </span>
                     <span className="tile-m">
-                      {selected ? "Selected" : "Free"}
+                      {reason ?? (selected ? "Selected" : "Free")}
                     </span>
                   </button>
                 );
               })}
             </div>
+            <p className="faint small">
+              Greyed-out spots can't be booked for this vehicle and time: taken,
+              EV only, too small or permit needed.
+            </p>
           </>
         )}
       </div>

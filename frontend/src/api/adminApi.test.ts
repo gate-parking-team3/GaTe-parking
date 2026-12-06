@@ -18,6 +18,28 @@ describe("adminApi", () => {
     expect(getSpy).toHaveBeenCalledWith("/admin/spots?lotId=lot-1");
   });
 
+  it("calls GET /admin/overview", async () => {
+    const getSpy = vi.spyOn(apiClient, "get").mockResolvedValue({});
+    await adminApi.overview();
+    expect(getSpy).toHaveBeenCalledWith("/admin/overview");
+  });
+
+  it("calls GET /admin/reservations with only the filters given", async () => {
+    const getSpy = vi.spyOn(apiClient, "get").mockResolvedValue([]);
+    await adminApi.listReservations();
+    expect(getSpy).toHaveBeenCalledWith("/admin/reservations");
+
+    await adminApi.listReservations({
+      status: "reserved",
+      lotId: undefined,
+      limit: 20,
+      skip: 40,
+    });
+    expect(getSpy).toHaveBeenCalledWith(
+      "/admin/reservations?status=reserved&limit=20&skip=40",
+    );
+  });
+
   it("calls POST /admin/spots to create spot", async () => {
     const postSpy = vi.spyOn(apiClient, "post").mockResolvedValue({
       spot: {

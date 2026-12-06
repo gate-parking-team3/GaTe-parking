@@ -4,6 +4,7 @@ import { employeeApi } from "../api/employeeApi";
 import ActivationLink from "../components/ActivationLink";
 import EmployeeEditModal from "../components/EmployeeEditModal";
 import Modal from "../components/Modal";
+import PermitReview from "../components/PermitReview";
 import StatusPill from "../components/StatusPill";
 import { useAuth } from "../context/AuthContext";
 import type { User } from "../types/auth";
@@ -239,6 +240,8 @@ export default function Employees() {
           </div>
         )}
       </section>
+
+      <PermitReview />
 
       {editing && (
         <EmployeeEditModal

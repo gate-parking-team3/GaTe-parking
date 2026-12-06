@@ -91,4 +91,29 @@ describe("authApi", () => {
       }),
     });
   });
+
+  it("posts the sign-up form to /auth/register", async () => {
+    const mockUser = {
+      id: "u3",
+      email: "jana@gate.cz",
+      name: "Jana",
+      role: "user" as const,
+      status: "pending" as const,
+    };
+    const fetchMock = mockFetch(201, { user: mockUser });
+    const data = {
+      name: "Jana",
+      email: "jana@gate.cz",
+      password: "password123",
+    };
+
+    const res = await authApi.register(data);
+
+    expect(res).toEqual({ user: mockUser });
+    expect(fetchMock).toHaveBeenCalledWith("/api/auth/register", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(data),
+    });
+  });
 });

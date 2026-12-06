@@ -1,5 +1,6 @@
 import type {
   CurrentReservation,
+  LotSpot,
   ParkingLot,
   ParkingSpot,
   Reservation,
@@ -30,6 +31,16 @@ export const reservationApi = {
     ),
   remove: (id: string) =>
     apiClient.delete(`/reservations/${encodeURIComponent(id)}`),
+  /** Every spot of the lot with whether it can be booked, and why not. */
+  lotSpots: (
+    lotId: string,
+    { vehicleId, start, end }: Omit<AvailableSpotsQuery, "evOnly">,
+  ) => {
+    const params = new URLSearchParams({ vehicleId, start, end });
+    return apiClient.get<LotSpot[]>(
+      `/lots/${encodeURIComponent(lotId)}/spots?${params.toString()}`,
+    );
+  },
   availableSpots: async (
     lotId: string,
     { evOnly, ...query }: AvailableSpotsQuery,

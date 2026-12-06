@@ -61,6 +61,14 @@ export default function EmployeeEditModal({
       onChanged(employee);
     }, "Could not change access. Please try again.");
 
+  const approve = () =>
+    run(async () => {
+      const { employee } = await employeeApi.update(person.id, {
+        status: "active",
+      });
+      onChanged(employee);
+    }, "Could not approve this account. Please try again.");
+
   const createLink = () =>
     run(async () => {
       const { invitation } = await employeeApi.newInvitation(person.id);
@@ -125,9 +133,18 @@ export default function EmployeeEditModal({
             <span className="label">Activation link</span>
             <p className="small muted">
               This person has not activated yet. Creating a new link replaces
-              the old one.
+              the old one. If they signed up themselves, approve the account
+              instead.
             </p>
-            <div>
+            <div className="row">
+              <button
+                type="button"
+                className="btn btn-primary btn-sm"
+                disabled={busy}
+                onClick={approve}
+              >
+                Approve
+              </button>
               <button
                 type="button"
                 className="btn btn-sm"

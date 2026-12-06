@@ -40,14 +40,16 @@ describe("Book", () => {
         disabledCapacity: 1,
       },
     ]);
-    vi.spyOn(reservationApi, "availableSpots").mockResolvedValue([
+    vi.spyOn(reservationApi, "lotSpots").mockResolvedValue([
       {
         id: "spot-1",
         spotNumber: "A1",
         lotId: "lot-1",
         type: "standard",
         size: "standard",
-        status: "free",
+        state: "free",
+        available: true,
+        reason: null,
       },
     ]);
     vi.spyOn(reservationApi, "create").mockResolvedValue(created);

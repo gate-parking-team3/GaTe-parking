@@ -13,6 +13,7 @@ export interface ParkingLot {
   address: string;
   totalCapacity: number;
   evCapacity: number;
+  evAvailable: number;
   disabledCapacity: number;
   availability: LotAvailability;
 }

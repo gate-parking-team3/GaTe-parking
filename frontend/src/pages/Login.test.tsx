@@ -26,6 +26,7 @@ function renderLogin(
       <AuthProvider>
         <Routes>
           <Route path="login" element={<Login />} />
+          <Route path="register" element={<h1>Register Page</h1>} />
           <Route path="/" element={<h1>Home Page</h1>} />
           <Route
             path="reservations"
@@ -110,6 +111,15 @@ describe("Login page", () => {
 
     const submitBtn = screen.getByRole("button", { name: "Sign in" });
     expect(submitBtn).toBeEnabled();
+  });
+
+  it("links to the registration page", async () => {
+    const user = userEvent.setup();
+    renderLogin();
+
+    expect(screen.getByText("New here?")).toBeInTheDocument();
+    await user.click(screen.getByRole("link", { name: "Create an account" }));
+    expect(screen.getByText("Register Page")).toBeInTheDocument();
   });
 
   it("asks for both fields when the form is submitted empty", async () => {

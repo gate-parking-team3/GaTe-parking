@@ -1,5 +1,5 @@
 import { type FormEvent, useState } from "react";
-import { Navigate, useLocation, useNavigate } from "react-router";
+import { Link, Navigate, useLocation, useNavigate } from "react-router";
 import { ApiError } from "../api/client";
 import { useAuth } from "../context/AuthContext";
 
@@ -134,9 +134,15 @@ export default function Login() {
         >
           {isLoggingIn ? "Signing in…" : "Sign in"}
         </button>
+        <div className="auth-or" role="separator">
+          <span>New here?</span>
+        </div>
+        <Link to="/register" className="btn btn-lg btn-block">
+          Create an account
+        </Link>
         <p className="faint small auth-foot">
-          No account yet? An administrator invites new employees. Open the
-          invitation link from your email to activate your account.
+          Invited by an administrator? Open the link from your email to activate
+          your account. New accounts need administrator approval.
         </p>
       </form>
     </div>

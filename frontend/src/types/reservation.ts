@@ -64,3 +64,17 @@ export function isEditableReservation(
     new Date(reservation.startTime).getTime() > now.getTime()
   );
 }
+
+// Why a spot cannot be booked, from GET /api/lots/:lotId/spots.
+export type SpotReason = "taken" | "ev_only" | "too_small" | "permit_needed";
+
+export interface LotSpot {
+  id: string;
+  spotNumber: string;
+  lotId: string;
+  type: ParkingSpotType;
+  size: VehicleSize;
+  state: "free" | "reserved" | "occupied";
+  available: boolean;
+  reason: SpotReason | null;
+}
