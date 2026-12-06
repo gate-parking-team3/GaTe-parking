@@ -196,6 +196,28 @@ export function memoryReservationStore(seed: Seed = {}): ReservationStore {
     async findById(id) {
       return reservations.find((r) => r.id === id) ?? null;
     },
+    async listAll({ status, lotId, limit, skip }) {
+      return reservations
+        .filter(
+          (r) =>
+            (!status || r.status === status) && (!lotId || r.lotId === lotId),
+        )
+        .sort((a, b) => b.startTime.getTime() - a.startTime.getTime())
+        .slice(skip, skip + limit)
+        .map((r) => ({ ...r }));
+    },
+    async countOverlapping(window) {
+      return reservations.filter(
+        (r) =>
+          r.status !== "cancelled" &&
+          windowsOverlap(window, { start: r.startTime, end: r.endTime }),
+      ).length;
+    },
+    async listActive() {
+      return reservations
+        .filter((r) => r.status === "active")
+        .map((r) => ({ ...r }));
+    },
     async startParking(id, entryTime) {
       const reservation = reservations.find((r) => r.id === id);
       if (!reservation || reservation.status !== "reserved") {

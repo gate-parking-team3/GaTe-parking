@@ -1,4 +1,8 @@
-export const AUDIT_ACTION_TYPES = ["spot.created"] as const;
+export const AUDIT_ACTION_TYPES = [
+  "spot.created",
+  "permit.reviewed",
+  "user.approved",
+] as const;
 export type AuditActionType = (typeof AUDIT_ACTION_TYPES)[number];
 
 export type AuditLogRecord = {

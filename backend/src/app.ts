@@ -5,6 +5,11 @@ import {
   createAdminSpotRouter,
   createAuditLogRouter,
 } from "./admin/admin-spot.routes.js";
+import {
+  createAdminOverviewRouter,
+  createAdminReservationsRouter,
+} from "./admin/admin-overview.routes.js";
+import { createSpotMapRouter } from "./reservations/spot-map.routes.js";
 import { employeesRouter } from "./admin/employees.routes.js";
 import {
   mongoAdminSpotStore,
@@ -21,8 +26,14 @@ import {
   apiLimiter,
   DEFAULT_RATE_LIMITS,
   loginLimiter,
+  registerLimiter,
   type RateLimits,
 } from "./auth/rate-limit.js";
+import {
+  createAdminPermitRouter,
+  createMePermitRouter,
+} from "./permits/permit.routes.js";
+import { mongoPermitStore, type PermitStore } from "./permits/permit.store.js";
 import {
   activationRouter,
   invitationInboxRouter,
@@ -39,6 +50,10 @@ import { createHistoryRouter } from "./history/history.routes.js";
 import { mongoUserStore } from "./users/user.model.js";
 import { mongoUserUsage, type UserUsage } from "./users/user.usage.js";
 import { createVehicleRouter } from "./vehicles/vehicle.routes.js";
+import {
+  mongoVehicleRepository,
+  type VehicleRepository,
+} from "./vehicles/vehicle.repository.js";
 import { mongoVehicleUsage } from "./vehicles/vehicle.usage.js";
 
 type AppOptions = {
@@ -50,6 +65,8 @@ type AppOptions = {
   auditLogs?: AuditLogStore;
   lots?: ParkingLotLookup;
   userUsage?: UserUsage;
+  permits?: PermitStore;
+  vehicles?: Pick<VehicleRepository, "listByOwner">;
   now?: () => Date;
 };
 
@@ -62,6 +79,8 @@ export function createApp({
   auditLogs = mongoAuditLogStore,
   lots = mongoParkingLotLookup,
   userUsage = mongoUserUsage,
+  permits = mongoPermitStore,
+  vehicles = mongoVehicleRepository,
   now = () => new Date(),
 }: AppOptions = {}) {
   const app = express();
@@ -70,6 +89,12 @@ export function createApp({
   const trustProxy = Number(process.env.TRUST_PROXY ?? 0);
   if (trustProxy > 0) app.set("trust proxy", trustProxy);
   app.use(cors());
+  // The permit upload carries a file, so only this signed-in route gets a bigger body limit.
+  app.use(
+    "/api/me/permit",
+    requireAuth(users, jwtSecret),
+    express.json({ limit: "2.5mb" }),
+  );
   app.use(express.json());
 
   app.get("/api/health", (_req, res) => {
@@ -83,9 +108,14 @@ export function createApp({
   const mailbox: FakeMailbox = new Map();
 
   app.post("/api/auth/login", loginLimiter(rateLimits.login));
+  app.post(
+    "/api/auth/register",
+    registerLimiter(rateLimits.register ?? DEFAULT_RATE_LIMITS.register!),
+  );
   app.use(
     [
       "/api/auth",
+      "/api/me",
       "/api/admin",
       "/api/vehicles",
       "/api/lots",
@@ -104,7 +134,14 @@ export function createApp({
     requireAuth(users, jwtSecret),
     requireRole("admin"),
     registrationRouter(users, mailbox),
-    employeesRouter(users, userUsage),
+    employeesRouter(users, userUsage, auditLogs, vehicles),
+  );
+  app.use("/api/me/permit", createMePermitRouter({ permits, now }));
+  app.use(
+    "/api/admin/permits",
+    requireAuth(users, jwtSecret),
+    requireRole("admin"),
+    createAdminPermitRouter({ permits, users, auditLogs, now }),
   );
   app.use(
     "/api/admin/spots",
@@ -131,7 +168,24 @@ export function createApp({
     requireAuth(users, jwtSecret),
     createVehicleRouter({ usage: mongoVehicleUsage(users) }),
   );
-  app.use("/api/lots", requireAuth(users, jwtSecret), createLotRouter());
+  app.use(
+    "/api/admin/reservations",
+    requireAuth(users, jwtSecret),
+    requireRole("admin"),
+    createAdminReservationsRouter({ users, now }),
+  );
+  app.use(
+    "/api/admin/overview",
+    requireAuth(users, jwtSecret),
+    requireRole("admin"),
+    createAdminOverviewRouter({ users, permits, now }),
+  );
+  app.use(
+    "/api/lots",
+    requireAuth(users, jwtSecret),
+    createSpotMapRouter({ permits, now }),
+    createLotRouter({ permits }),
+  );
   app.use(
     "/api/notifications",
     requireAuth(users, jwtSecret),
@@ -140,7 +194,7 @@ export function createApp({
   app.use(
     "/api/reservations",
     requireAuth(users, jwtSecret),
-    createReservationRouter(),
+    createReservationRouter({ permits }),
   );
   app.use(
     "/api/payments",

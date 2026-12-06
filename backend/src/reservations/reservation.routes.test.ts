@@ -6,6 +6,8 @@ import type { ReservationRecord } from "../parks/reservation.types.js";
 import type { User } from "../users/user.js";
 import type { VehicleRepository } from "../vehicles/vehicle.repository.js";
 import type { VehicleRecord } from "../vehicles/vehicle.types.js";
+import { memoryPermitStore } from "../permits/memory-permit-store.js";
+import type { PermitStore } from "../permits/permit.store.js";
 import { memoryReservationStore } from "./memory-reservation-store.js";
 import {
   createLotRouter,
@@ -78,6 +80,7 @@ const MORNING = {
 
 let store: ReservationStore;
 let clock: Date;
+let permits: PermitStore;
 
 function appAs(userId?: string, role: User["role"] = "user") {
   const signIn: RequestHandler = (req, _res, next) => {
@@ -92,6 +95,7 @@ function appAs(userId?: string, role: User["role"] = "user") {
       vehicle(PETR_CAR, PETR, "combustion"),
     ]),
     now: () => clock,
+    permits,
   };
   const app = express();
   app.use(express.json());
@@ -128,6 +132,7 @@ const LOTS = [
 
 beforeEach(() => {
   clock = NOW;
+  permits = memoryPermitStore();
   store = memoryReservationStore({
     lots: LOTS,
     spots: [STANDARD, SMALL, EV, DISABLED],
@@ -206,6 +211,7 @@ describe("GET /api/lots/:lotId", () => {
     expect(res.status).toBe(200);
     expect(res.body).toEqual({
       ...LOTS[0],
+      evAvailable: 1,
       availability: {
         total: 4,
         available: 2,
@@ -326,6 +332,18 @@ describe("GET /api/lots/:lotId/available-spots", () => {
     expect(backwards.status).toBe(400);
     expect(backwards.body).toEqual({ error: "End must be after start" });
     expect((await available(ANNA, { vehicleId: "nope" })).status).toBe(400);
+  });
+
+  it("lets an admin look up spots for another user's vehicle", async () => {
+    const res = await request(appAs(PETR, "admin"))
+      .get(`/api/lots/${LOT}/available-spots`)
+      .query({
+        vehicleId: SKODA,
+        start: MORNING.startTime,
+        end: MORNING.endTime,
+      });
+    expect(res.status).toBe(200);
+    expect(spotIds(res)).toEqual([STANDARD.id]);
   });
 
   it("requires a signed-in user", async () => {
@@ -1144,5 +1162,66 @@ describe("GET /api/reservations/active", () => {
         parkingSpot: null,
       },
     ]);
+  });
+});
+
+describe("disabled spots and permits", () => {
+  const permit = { number: "ZTP-1", validUntil: "2026-12-31" };
+  const approve = async (userId: string, validUntil = permit.validUntil) => {
+    await permits.put(userId, { ...permit, validUntil }, NOW);
+    await permits.review(userId, "approved", NOW);
+  };
+  const body = { vehicleId: SKODA, spotId: DISABLED.id, ...MORNING };
+  const offered = (res: request.Response): string[] =>
+    (res.body.spots as ParkingSpotRecord[]).map((s) => s.id);
+
+  it("offers and books a disabled spot with an approved permit", async () => {
+    await approve(ANNA);
+    expect(offered(await available(ANNA, { vehicleId: SKODA }))).toContain(
+      DISABLED.id,
+    );
+    expect((await reserve(ANNA, body)).status).toBe(201);
+  });
+
+  it("hides and refuses disabled spots without a permit, or while pending, rejected or expired", async () => {
+    expect(offered(await available(ANNA, { vehicleId: SKODA }))).not.toContain(
+      DISABLED.id,
+    );
+    expect((await reserve(ANNA, body)).status).toBe(422);
+
+    await permits.put(ANNA, permit, NOW);
+    expect((await reserve(ANNA, body)).status).toBe(422);
+    await permits.review(ANNA, "rejected", NOW);
+    expect((await reserve(ANNA, body)).status).toBe(422);
+
+    await approve(ANNA, "2026-11-09");
+    expect(offered(await available(ANNA, { vehicleId: SKODA }))).not.toContain(
+      DISABLED.id,
+    );
+    expect((await reserve(ANNA, body)).status).toBe(422);
+  });
+
+  it("keeps a permit valid through its last day", async () => {
+    await approve(ANNA, "2026-11-10");
+    expect((await reserve(ANNA, body)).status).toBe(201);
+  });
+
+  it("does not let another user use someone else's permit", async () => {
+    await approve(ANNA);
+    const res = await reserve(PETR, { ...body, vehicleId: PETR_CAR });
+    expect(res.status).toBe(422);
+  });
+
+  it("blocks moving a reservation onto a disabled spot without a permit", async () => {
+    const created = await reserve(ANNA, { ...body, spotId: STANDARD.id });
+    const res = await request(appAs(ANNA))
+      .patch(`/api/reservations/${created.body.id}`)
+      .send({ spotId: DISABLED.id });
+    expect(res.status).toBe(422);
+    await approve(ANNA);
+    const ok = await request(appAs(ANNA))
+      .patch(`/api/reservations/${created.body.id}`)
+      .send({ spotId: DISABLED.id });
+    expect(ok.status).toBe(200);
   });
 });

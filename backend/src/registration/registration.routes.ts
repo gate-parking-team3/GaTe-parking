@@ -4,7 +4,7 @@ import { hashPassword } from "../auth/password.js";
 import { normalizeEmail, toPublicUser, type UserStore } from "../users/user.js";
 
 const INVITATION_LIFETIME_MS = 24 * 60 * 60 * 1000;
-const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+export const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const TOKEN_PATTERN = /^[a-f\d]{64}$/;
 
 export function hashInvitation(token: string): string {

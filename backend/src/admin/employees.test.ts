@@ -67,6 +67,52 @@ describe("admin employee endpoints", () => {
     expect((await request(app).get("/api/admin/employees")).status).toBe(401);
   });
 
+  it("lists an employee's vehicles for admins only", async () => {
+    const owned = {
+      id: "v1",
+      licensePlate: "1AB 2345",
+      brand: "Tesla",
+      model: "3",
+      engineType: "electric" as const,
+      size: "standard" as const,
+      userId: "u1",
+    };
+    const app = createApp({
+      users: memoryUserStore(seed()),
+      jwtSecret: SECRET,
+      vehicles: {
+        listByOwner: async (id) => (id === "u1" ? [owned] : []),
+      },
+    });
+    const as = (id: string) => `Bearer ${signToken(id, SECRET)}`;
+    const res = await request(app)
+      .get("/api/admin/employees/u1/vehicles")
+      .set("Authorization", as("a1"));
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual([{ ...owned, evCharging: true }]);
+    const none = await request(app)
+      .get("/api/admin/employees/p1/vehicles")
+      .set("Authorization", as("a1"));
+    expect(none.body).toEqual([]);
+    expect(
+      (
+        await request(app)
+          .get("/api/admin/employees/zz/vehicles")
+          .set("Authorization", as("a1"))
+      ).status,
+    ).toBe(404);
+    expect(
+      (
+        await request(app)
+          .get("/api/admin/employees/u1/vehicles")
+          .set("Authorization", as("u1"))
+      ).status,
+    ).toBe(403);
+    expect(
+      (await request(app).get("/api/admin/employees/u1/vehicles")).status,
+    ).toBe(401);
+  });
+
   it("gets one employee or 404", async () => {
     const { app, admin } = setup();
     const found = await request(app)

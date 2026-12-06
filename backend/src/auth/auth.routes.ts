@@ -1,7 +1,8 @@
 import { Router } from "express";
-import { toPublicUser, type UserStore } from "../users/user.js";
+import { EMAIL_PATTERN } from "../registration/registration.routes.js";
+import { normalizeEmail, toPublicUser, type UserStore } from "../users/user.js";
 import { requireAuth } from "./middleware.js";
-import { DUMMY_HASH, verifyPassword } from "./password.js";
+import { DUMMY_HASH, hashPassword, verifyPassword } from "./password.js";
 import { signToken } from "./token.js";
 
 export function authRouter(users: UserStore, secret: string): Router {
@@ -32,6 +33,75 @@ export function authRouter(users: UserStore, secret: string): Router {
       return;
     }
     res.json({ token: signToken(user.id, secret), user: toPublicUser(user) });
+  });
+
+  // Public self-registration. Always creates a pending user; an admin approves it.
+  router.post("/register", async (req, res) => {
+    const body = req.body;
+    const fields =
+      typeof body === "object" && body !== null && !Array.isArray(body)
+        ? (body as Record<string, unknown>)
+        : null;
+    if (
+      !fields ||
+      Object.keys(fields).some(
+        (key) => !["name", "email", "password"].includes(key),
+      )
+    ) {
+      res.status(400).json({ error: "Send only name, email and password" });
+      return;
+    }
+    const name = typeof fields.name === "string" ? fields.name.trim() : "";
+    const email =
+      typeof fields.email === "string" ? normalizeEmail(fields.email) : "";
+    if (
+      name.length < 2 ||
+      name.length > 150 ||
+      email.length > 254 ||
+      !EMAIL_PATTERN.test(email)
+    ) {
+      res.status(400).json({ error: "Valid name and email are required" });
+      return;
+    }
+    const password = fields.password;
+    // bcrypt ignores everything after 72 bytes, so longer passwords are refused.
+    if (
+      typeof password !== "string" ||
+      password.length < 8 ||
+      Buffer.byteLength(password) > 72
+    ) {
+      res
+        .status(400)
+        .json({ error: "Password must be 8+ characters, max 72 bytes" });
+      return;
+    }
+    if (await users.findByEmail(email)) {
+      res.status(409).json({ error: "Email already registered" });
+      return;
+    }
+    try {
+      const user = await users.create({
+        email,
+        name,
+        passwordHash: await hashPassword(password),
+        role: "user",
+        status: "pending",
+      });
+      res.status(201).json({
+        user: {
+          id: user.id,
+          name: user.name,
+          email: user.email,
+          status: user.status,
+        },
+      });
+    } catch (error) {
+      if ((error as { code?: number }).code === 11000) {
+        res.status(409).json({ error: "Email already registered" });
+        return;
+      }
+      throw error;
+    }
   });
 
   router.get("/me", requireAuth(users, secret), (req, res) => {
