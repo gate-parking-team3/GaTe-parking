@@ -40,23 +40,8 @@ build/
 coverage/
 *.tsbuildinfo
 
-# Python / backend
-__pycache__/
-*.py[cod]
-.venv/
-venv/
-.pytest_cache/
-.mypy_cache/
-.ruff_cache/
-*.egg-info/
-
-# Java / .NET
-target/
-bin/
-obj/
-*.class
-.gradle/
-*.user
+.vite/
+.eslintcache
 
 # Databases and local data
 *.sqlite
@@ -68,6 +53,9 @@ pgdata/
 test-results/
 playwright-report/
 *.tmp
+*.bak
+*.orig
+*.rej
 
 # Claude Code local overrides
 .claude/settings.local.json
