@@ -53,7 +53,11 @@ export default function ReservationDetail() {
   const inFlightRef = useRef(false);
 
   useEffect(() => {
-    const timer = setInterval(() => setNow(new Date()), 60_000);
+    // Parking starts and ends with the booking on the server, so look again every minute.
+    const timer = setInterval(() => {
+      setNow(new Date());
+      setReloadCount((count) => count + 1);
+    }, 60_000);
     return () => clearInterval(timer);
   }, []);
 
@@ -230,7 +234,7 @@ export default function ReservationDetail() {
   const canStart = canStartParking(reservation, now);
   const entryTime =
     reservation.status === "active"
-      ? getParkingEntryTime(reservation.id)
+      ? (getParkingEntryTime(reservation.id) ?? reservation.startTime)
       : null;
 
   return (
@@ -294,15 +298,16 @@ export default function ReservationDetail() {
               </button>
             ) : (
               <>
-                <button
-                  type="button"
-                  className="btn btn-primary"
-                  disabled={!canStart || busy !== null}
-                  onClick={() => void handleStart()}
-                >
-                  {busy === "start" ? "Starting…" : "Start parking"}
-                </button>
-                {!canStart && (
+                {canStart || busy === "start" ? (
+                  <button
+                    type="button"
+                    className="btn btn-primary"
+                    disabled={busy !== null}
+                    onClick={() => void handleStart()}
+                  >
+                    {busy === "start" ? "Starting…" : "Start parking"}
+                  </button>
+                ) : (
                   <span className="faint small">
                     {startWindowHint(
                       reservation.startTime,

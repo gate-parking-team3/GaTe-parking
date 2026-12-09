@@ -56,14 +56,14 @@ export function startWindowHint(
   if (now.getTime() >= end.getTime()) return "Booking window has ended";
   const time = formatClock(start);
   if (start.toDateString() === now.toDateString()) {
-    return `Available from ${time}`;
+    return `Starts automatically at ${time}`;
   }
   const day = start.toLocaleDateString("en-GB", {
     weekday: "short",
     day: "numeric",
     month: "short",
   });
-  return `Available from ${time}, ${day}`;
+  return `Starts automatically at ${time}, ${day}`;
 }
 
 export function formatElapsed(

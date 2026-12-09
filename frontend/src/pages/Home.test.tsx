@@ -422,7 +422,7 @@ describe("Home", () => {
       vi.useRealTimers();
     });
 
-    it("disables Start parking outside the window with Available from hint", async () => {
+    it("shows the automatic start hint with the day, and no Start button, before the window", async () => {
       // Tomorrow at 09:00–12:00 (not today -> includes the day).
       const tomorrow = new Date();
       tomorrow.setDate(tomorrow.getDate() + 1);
@@ -440,14 +440,15 @@ describe("Home", () => {
       vi.spyOn(lotApi, "list").mockResolvedValue(mockLots);
       renderPage();
 
-      const startBtn = await screen.findByRole("button", {
-        name: "Start parking",
-      });
-      expect(startBtn).toBeDisabled();
-      expect(screen.getByText(/^Available from 09:00, /)).toBeInTheDocument();
+      expect(
+        await screen.findByText(/^Starts automatically at 09:00, /),
+      ).toBeInTheDocument();
+      expect(
+        screen.queryByRole("button", { name: "Start parking" }),
+      ).not.toBeInTheDocument();
     });
 
-    it("shows Available from HH:MM without day when the booking is later today", async () => {
+    it("shows the automatic start time without a day when the booking is later today", async () => {
       vi.useFakeTimers({ shouldAdvanceTime: false });
       vi.setSystemTime(new Date(2026, 10, 16, 8, 0, 0));
 
@@ -468,9 +469,11 @@ describe("Home", () => {
       });
 
       expect(
-        screen.getByRole("button", { name: "Start parking" }),
-      ).toBeDisabled();
-      expect(screen.getByText("Available from 10:30")).toBeInTheDocument();
+        screen.queryByRole("button", { name: "Start parking" }),
+      ).not.toBeInTheDocument();
+      expect(
+        screen.getByText("Starts automatically at 10:30"),
+      ).toBeInTheDocument();
     });
 
     it("starts parking inside the window, refreshes quietly, and ticks the parked timer", async () => {
@@ -684,6 +687,41 @@ describe("Home", () => {
       ).toBeInTheDocument();
     });
 
+    it("looks for bookings again every minute, so a parking that began or ended shows up", async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: false });
+      vi.setSystemTime(new Date(2026, 10, 16, 8, 0, 0));
+      const upcoming: CurrentReservation = {
+        ...booking,
+        id: "r-soon",
+        status: "reserved",
+        startTime: new Date(2026, 10, 16, 8, 1, 0).toISOString(),
+        endTime: new Date(2026, 10, 16, 12, 0, 0).toISOString(),
+      };
+      const current = vi
+        .spyOn(reservationApi, "current")
+        .mockResolvedValueOnce([upcoming])
+        .mockResolvedValue([{ ...upcoming, status: "active" }]);
+      vi.spyOn(lotApi, "list").mockResolvedValue(mockLots);
+
+      renderPage();
+      await act(async () => {
+        await Promise.resolve();
+      });
+      expect(
+        screen.getByText("Starts automatically at 08:01"),
+      ).toBeInTheDocument();
+
+      await act(async () => {
+        vi.advanceTimersByTime(60_000);
+      });
+
+      expect(current).toHaveBeenCalledTimes(2);
+      expect(
+        screen.getByRole("button", { name: "End parking" }),
+      ).toBeInTheDocument();
+      expect(screen.getByText("Parked for")).toBeInTheDocument();
+    });
+
     it("clears the minute interval on unmount", () => {
       vi.useFakeTimers();
       vi.spyOn(reservationApi, "current").mockResolvedValue([]);
@@ -719,6 +757,7 @@ describe("Home", () => {
         .mockResolvedValueOnce([inWindow])
         .mockResolvedValueOnce([activeVersion])
         .mockResolvedValueOnce([activeVersion])
+        .mockResolvedValueOnce([activeVersion]) // the minute refresh
         .mockResolvedValue([]);
       vi.spyOn(lotApi, "list").mockResolvedValue(mockLots);
       vi.spyOn(reservationApi, "start").mockResolvedValue(
@@ -775,19 +814,20 @@ describe("Home", () => {
       expect(localStorage.getItem("gate-parking:entry:r-persist")).toBeNull();
     });
 
-    it("hides the timer when nothing is stored or when the stored value is invalid", async () => {
+    it("counts from the booking start when nothing is stored or the stored value is invalid", async () => {
       vi.spyOn(reservationApi, "current").mockResolvedValue([booking]);
       vi.spyOn(lotApi, "list").mockResolvedValue(mockLots);
 
+      // Parking starts with the booking, so there is always a start to count from.
       const first = renderPage();
       expect(await screen.findByLabelText("Spot A3")).toBeInTheDocument();
-      expect(screen.queryByText("Parked for")).not.toBeInTheDocument();
+      expect(screen.getByText("Parked for")).toBeInTheDocument();
       first.unmount();
 
       localStorage.setItem("gate-parking:entry:r1", "not-a-valid-date");
       renderPage();
       expect(await screen.findByLabelText("Spot A3")).toBeInTheDocument();
-      expect(screen.queryByText("Parked for")).not.toBeInTheDocument();
+      expect(screen.getByText("Parked for")).toBeInTheDocument();
     });
 
     it("tracks stored entryTime independently per reservation id with two parked cards", async () => {

@@ -45,6 +45,11 @@ import {
   createLotRouter,
   createReservationRouter,
 } from "./reservations/reservation.routes.js";
+import { settleMiddleware } from "./reservations/settle.js";
+import {
+  mongoReservationStore,
+  type ReservationStore,
+} from "./reservations/reservation.store.js";
 import { createPaymentRouter } from "./payments/payment.routes.js";
 import { createHistoryRouter } from "./history/history.routes.js";
 import { mongoUserStore } from "./users/user.model.js";
@@ -67,6 +72,7 @@ type AppOptions = {
   userUsage?: UserUsage;
   permits?: PermitStore;
   vehicles?: Pick<VehicleRepository, "listByOwner">;
+  reservations?: ReservationStore;
   now?: () => Date;
 };
 
@@ -81,6 +87,7 @@ export function createApp({
   userUsage = mongoUserUsage,
   permits = mongoPermitStore,
   vehicles = mongoVehicleRepository,
+  reservations = mongoReservationStore,
   now = () => new Date(),
 }: AppOptions = {}) {
   const app = express();
@@ -126,6 +133,18 @@ export function createApp({
       "/api/dev",
     ],
     apiLimiter(rateLimits.api),
+  );
+  // Parking starts and ends with the booking: catch up before any screen reads it.
+  app.use(
+    [
+      "/api/lots",
+      "/api/reservations",
+      "/api/payments",
+      "/api/history",
+      "/api/admin/reservations",
+      "/api/admin/overview",
+    ],
+    settleMiddleware(reservations, now, dbReady),
   );
   app.use("/api/auth/activate", activationRouter(users));
   app.use("/api/auth", authRouter(users, jwtSecret));

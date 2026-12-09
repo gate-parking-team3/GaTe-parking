@@ -157,7 +157,7 @@ describe("ReservationDetail", () => {
       ).not.toBeInTheDocument();
     });
 
-    it("disables Start parking with hint outside the reservation window", async () => {
+    it("shows the automatic start hint instead of a Start button before the window", async () => {
       vi.useFakeTimers({ shouldAdvanceTime: false });
       vi.setSystemTime(new Date(2026, 10, 16, 8, 0, 0));
       vi.spyOn(reservationApi, "get").mockResolvedValue({
@@ -172,9 +172,11 @@ describe("ReservationDetail", () => {
       });
 
       expect(
-        screen.getByRole("button", { name: "Start parking" }),
-      ).toBeDisabled();
-      expect(screen.getByText("Available from 09:30")).toBeInTheDocument();
+        screen.queryByRole("button", { name: "Start parking" }),
+      ).not.toBeInTheDocument();
+      expect(
+        screen.getByText("Starts automatically at 09:30"),
+      ).toBeInTheDocument();
     });
 
     it("starts parking, prevents double click, and refreshes quietly without skeleton", async () => {
@@ -338,6 +340,7 @@ describe("ReservationDetail", () => {
       };
       vi.spyOn(reservationApi, "get")
         .mockResolvedValueOnce(active)
+        .mockResolvedValueOnce(active) // the minute refresh
         .mockResolvedValueOnce(completed);
       vi.spyOn(reservationApi, "end").mockResolvedValue({
         reservation: completed,

@@ -157,6 +157,11 @@ export interface ReservationStore {
    * Safe to retry when an earlier attempt stopped halfway.
    */
   endParking(id: string, exitTime: Date): Promise<ParkingOutcome>;
+  /**
+   * Automatic parking: `reserved` reservations whose window has begun and `active` ones whose
+   * window has ended, oldest start first. See settleDueParkings.
+   */
+  listDueForSettle(now: Date): Promise<ReservationRecord[]>;
 }
 
 const overlapping = ({ start, end }: TimeWindow) => ({
@@ -444,6 +449,19 @@ export const mongoReservationStore: ReservationStore = {
       ...NOT_HOLD,
       status: "active",
     }).lean();
+    return docs.map(toReservation);
+  },
+
+  async listDueForSettle(now) {
+    const docs = await ReservationModel.find({
+      ...NOT_HOLD,
+      $or: [
+        { status: "reserved", startTime: { $lte: now } },
+        { status: "active", endTime: { $lte: now } },
+      ],
+    })
+      .sort({ startTime: 1 })
+      .lean();
     return docs.map(toReservation);
   },
 

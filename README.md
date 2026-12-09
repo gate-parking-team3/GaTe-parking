@@ -69,7 +69,7 @@ A logged-in user sees a "My History" list of their completed and cancelled parki
 
 ### 3. Start and end active parking
 
-A user with a `reserved` reservation checks in ("Start Parking"): reservation → `active` with `startTime`, spot → `occupied`. On "End Parking": `endTime` recorded, reservation → `completed`, spot → `free`.
+Parking starts by itself at the booking's `startTime` (reservation → `active`) and ends at its `endTime` (reservation → `completed`, amount due), and the user can end it early with "End Parking".
 
 ### 4. Reserve a parking spot
 

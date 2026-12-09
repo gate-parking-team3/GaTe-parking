@@ -29,6 +29,17 @@ Booking a parking spot for a vehicle and a time window (US 4), editing an upcomi
 
 The rules live in `backend/src/reservations/reservation.rules.ts` (`spotSuitsVehicle`, `windowsOverlap`, `parseTimeWindow`, `BLOCKING_STATUSES`) so other stories reuse them instead of rewriting them.
 
+## Automatic start and end (US 3)
+
+Parking starts and ends with the booking, so nobody has to press a button:
+
+- At `startTime` a `reserved` booking becomes `active` and a parking session opens with `entryTime` = `startTime`.
+- At `endTime` an `active` booking becomes `completed` and its session closes with `exitTime` = `endTime`. The amount is then due (see [payments.md](payments.md)) and the parking shows in History.
+- A user who leaves early still calls `POST /api/reservations/:id/end` and pays only for the time used.
+- Cancel before the start: a booking that is in progress cannot be deleted, so a no-show owes the booked time.
+
+There is no background worker, so the server catches up whenever someone reads parking data: every request under `/api/lots`, `/api/reservations`, `/api/payments`, `/api/history`, `/api/admin/reservations` and `/api/admin/overview` first moves the bookings that are due (`settleDueParkings` in `backend/src/reservations/settle.ts`). It is safe to run twice, and a booking that cannot move yet (its spot is still held) is retried on the next read. A booking nobody reads stays as it is until the next read.
+
 ## Authentication
 
 Every route needs `Authorization: Bearer <token>` (see `auth.md`), otherwise `401`. The caller is the signed-in user. Errors are always `{ "error": "..." }`. The routes share the `/api` rate limit.
@@ -63,7 +74,7 @@ The caller's reservations in every status, latest `startTime` first: `200` and a
 
 ### `GET /api/reservations/active` (US 7)
 
-The caller's upcoming and in-progress reservations, soonest `startTime` first. The user id is taken from the token. The server's current time decides which `reserved` rows are still upcoming. Statuses are not changed by this call, and reaching `startTime` does not turn a reservation `active` (that stays US 3 Start Parking).
+The caller's upcoming and in-progress reservations, soonest `startTime` first. The user id is taken from the token. The server's current time decides which `reserved` rows are still upcoming. Parking starts and ends with the booking, see [Automatic start and end](#automatic-start-and-end-us-3): a booking whose `startTime` has passed is already `active` when it is read.
 
 | Status      | Included                                                                                         |
 | ----------- | ------------------------------------------------------------------------------------------------ |
