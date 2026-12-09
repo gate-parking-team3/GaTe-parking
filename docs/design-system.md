@@ -145,7 +145,7 @@ Other form pieces: `select` for `<select>`, `seg` (segmented control, active but
 - Loading: while data loads, show a skeleton in the shape of the real content (`frontend/src/components/Skeleton.tsx`: `ListSkeleton`, `TableSkeleton`, `HeroSkeleton`, `LotRowsSkeleton`, …) instead of a "Loading…" line. Page titles stay real; only the data parts are grey `skel` blocks. They pulse (no shimmer gradient) and stop under `prefers-reduced-motion`. Wrap new ones in `Loading` so screen readers hear one message.
 - Empty state: `<div className="empty"><h3>No vehicles yet</h3><p>…</p><button className="btn btn-primary">Add a vehicle</button></div>`.
 
-**Overlays**: modal = `backdrop` > `modal` > `modal-h` / `modal-b` / `modal-f` (buttons right-aligned, primary last). Details inside modals use `kv` (`<dl>`). Short confirmations use a `toast` (dark, bottom centre, optional undo button). Account menu = `menu`.
+**Overlays**: modal = `backdrop` > `modal` > `modal-h` / `modal-b` / `modal-f` (buttons right-aligned, primary last). Details inside modals use `kv` (`<dl>`); payment summaries use `receipt`. Short confirmations use a `toast` (dark, bottom centre, optional undo button). Account menu = `menu`.
 
 **Shell**: top bar = `top` > `top-in` > `brand` (`brand-mark` "P" + "GaŤe Parking"), `tabs` (links get class `on` or `active`), `top-right` (`bell`, `me-btn` > `avatar` opening a `menu` with `menu-head`). Admin pages add a `subnav` > `seg` of links under the top bar. On phones the same links go in `bottom-tabs`. Sign in / activate screens use `auth` > `auth-card`.
 

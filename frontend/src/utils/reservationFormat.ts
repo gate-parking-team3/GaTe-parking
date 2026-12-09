@@ -28,3 +28,7 @@ export function formatWindow(startTime: string, endTime?: string | null) {
     : formatClock(start);
   return `${day}, ${range}`;
 }
+
+export function formatCzk(amount: number): string {
+  return `${amount.toLocaleString("en-GB")} Kč`;
+}

@@ -1,7 +1,9 @@
 import { useEffect, useState } from "react";
 import { historyApi } from "../api/historyApi";
+import PayModal from "../components/PayModal";
 import type { HistoryRecord } from "../types/history";
 import { ListSkeleton } from "../components/Skeleton";
+import { formatCzk } from "../utils/reservationFormat";
 
 function formatDay(iso: string): string {
   return new Date(iso).toLocaleDateString("en-GB", {
@@ -19,10 +21,6 @@ function formatTime(iso: string): string {
   });
 }
 
-function formatCzk(amount: number): string {
-  return `${amount.toLocaleString("en-GB")} Kč`;
-}
-
 function where(record: HistoryRecord): string {
   if (!record.spotNumber) return record.lotName ?? "Unknown spot";
   return `${record.lotName ? `${record.lotName}, ` : ""}spot ${record.spotNumber}`;
@@ -37,7 +35,13 @@ function when(record: HistoryRecord): string {
 }
 
 // Status labels and pill colours from docs/design-system.md.
-function Outcome({ record }: { record: HistoryRecord }) {
+function Outcome({
+  record,
+  onPay,
+}: {
+  record: HistoryRecord;
+  onPay: (sessionId: string) => void;
+}) {
   if (record.status === "cancelled") {
     return <span className="pill gray">Cancelled</span>;
   }
@@ -47,11 +51,23 @@ function Outcome({ record }: { record: HistoryRecord }) {
       <span className="faint small">{formatCzk(record.amountDue)} · Paid</span>
     );
   }
+  if (record.sessionId === null) {
+    return (
+      <>
+        <span className="small tabular">{formatCzk(record.amountDue)}</span>
+        <span className="pill amber">Not paid</span>
+      </>
+    );
+  }
+  const sessionId = record.sessionId;
   return (
-    <>
-      <span className="small tabular">{formatCzk(record.amountDue)}</span>
-      <span className="pill amber">Not paid</span>
-    </>
+    <button
+      type="button"
+      className="btn btn-primary btn-sm"
+      onClick={() => onPay(sessionId)}
+    >
+      Pay {formatCzk(record.amountDue)}
+    </button>
   );
 }
 
@@ -60,12 +76,16 @@ export default function History() {
   const [records, setRecords] = useState<HistoryRecord[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [reloadCount, setReloadCount] = useState(0);
+  const [payingSessionId, setPayingSessionId] = useState<string | null>(null);
 
   useEffect(() => {
     let ignore = false;
     historyApi.list().then(
       (list) => {
-        if (!ignore) setRecords(list);
+        if (!ignore) {
+          setRecords(list);
+          setError(null);
+        }
       },
       (err: unknown) => {
         if (!ignore) {
@@ -84,6 +104,10 @@ export default function History() {
 
   function retry() {
     setError(null);
+    setReloadCount((count) => count + 1);
+  }
+
+  function handlePaid() {
     setReloadCount((count) => count + 1);
   }
 
@@ -119,10 +143,19 @@ export default function History() {
                 <div className="item-t">{where(record)}</div>
                 <div className="item-s tabular">{when(record)}</div>
               </div>
-              <Outcome record={record} />
+              <Outcome record={record} onPay={setPayingSessionId} />
             </div>
           ))}
         </section>
+      )}
+
+      {payingSessionId && (
+        <PayModal
+          key={payingSessionId}
+          sessionId={payingSessionId}
+          onClose={() => setPayingSessionId(null)}
+          onPaid={handlePaid}
+        />
       )}
     </div>
   );

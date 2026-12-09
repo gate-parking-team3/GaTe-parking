@@ -4,6 +4,7 @@ import { historyApi } from "../api/historyApi";
 import { reservationApi } from "../api/reservationApi";
 import Icon from "../components/Icon";
 import Modal from "../components/Modal";
+import PayModal from "../components/PayModal";
 import Plate from "../components/Plate";
 import ReservationEditForm, {
   type EditableReservation,
@@ -13,7 +14,11 @@ import {
   type CurrentReservation,
   type ParkingLot,
 } from "../types/reservation";
-import { formatWindow, statusPills } from "../utils/reservationFormat";
+import {
+  formatCzk,
+  formatWindow,
+  statusPills,
+} from "../utils/reservationFormat";
 import { ListSkeleton } from "../components/Skeleton";
 import type { HistoryRecord } from "../types/history";
 
@@ -48,6 +53,39 @@ function pastWhere(record: HistoryRecord): string {
   return `${record.lotName ? `${record.lotName}, ` : ""}spot ${record.spotNumber}`;
 }
 
+function PastOutcome({
+  record,
+  onPay,
+}: {
+  record: HistoryRecord;
+  onPay: (sessionId: string) => void;
+}) {
+  if (record.status === "cancelled") {
+    return <span className="pill gray">Cancelled</span>;
+  }
+  if (record.amountDue === null) {
+    return <span className="pill gray">Done</span>;
+  }
+  if (record.paymentStatus === "paid") {
+    return (
+      <span className="faint small">{formatCzk(record.amountDue)} · Paid</span>
+    );
+  }
+  if (record.sessionId === null) {
+    return <span className="pill gray">Done</span>;
+  }
+  const sessionId = record.sessionId;
+  return (
+    <button
+      type="button"
+      className="btn btn-primary btn-sm"
+      onClick={() => onPay(sessionId)}
+    >
+      Pay {formatCzk(record.amountDue)}
+    </button>
+  );
+}
+
 // US 6 and US 11: the user's upcoming bookings, each with Change and Delete.
 export default function Reservations() {
   const [bookings, setBookings] = useState<CurrentReservation[] | null>(null);
@@ -60,6 +98,8 @@ export default function Reservations() {
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [past, setPast] = useState<HistoryRecord[] | null>(null);
   const [pastError, setPastError] = useState<string | null>(null);
+  const [pastReloadCount, setPastReloadCount] = useState(0);
+  const [payingSessionId, setPayingSessionId] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
 
   useEffect(() => {
@@ -85,7 +125,10 @@ export default function Reservations() {
     let ignore = false;
     historyApi.list().then(
       (list) => {
-        if (!ignore) setPast(list);
+        if (!ignore) {
+          setPast(list);
+          setPastError(null);
+        }
       },
       (err: unknown) => {
         if (!ignore) {
@@ -96,7 +139,7 @@ export default function Reservations() {
     return () => {
       ignore = true;
     };
-  }, [reloadCount]);
+  }, [reloadCount, pastReloadCount]);
 
   useEffect(() => {
     if (toast === null) return;
@@ -262,9 +305,7 @@ export default function Reservations() {
                 </div>
                 <div className="item-s tabular">{pastWindow(record)}</div>
               </div>
-              <span className="pill gray">
-                {record.status === "cancelled" ? "Cancelled" : "Done"}
-              </span>
+              <PastOutcome record={record} onPay={setPayingSessionId} />
             </div>
           ))}
         </section>
@@ -315,6 +356,15 @@ export default function Reservations() {
             </button>
           </div>
         </Modal>
+      )}
+
+      {payingSessionId && (
+        <PayModal
+          key={payingSessionId}
+          sessionId={payingSessionId}
+          onClose={() => setPayingSessionId(null)}
+          onPaid={() => setPastReloadCount((count) => count + 1)}
+        />
       )}
 
       {toast && (

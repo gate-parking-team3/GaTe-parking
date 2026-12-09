@@ -1,10 +1,14 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { ApiError } from "../api/client";
+import { historyApi } from "../api/historyApi";
 import { lotApi } from "../api/lotApi";
+import { paymentApi } from "../api/paymentApi";
 import { reservationApi } from "../api/reservationApi";
+import type { HistoryRecord } from "../types/history";
 import type { ParkingLot } from "../types/lot";
+import type { Payment, PayResult } from "../types/payment";
 import type { CurrentReservation } from "../types/reservation";
 import Home from "./Home";
 
@@ -69,6 +73,10 @@ function renderPage() {
 }
 
 describe("Home", () => {
+  beforeEach(() => {
+    vi.spyOn(historyApi, "list").mockResolvedValue([]);
+  });
+
   afterEach(() => {
     vi.restoreAllMocks();
   });
@@ -201,5 +209,162 @@ describe("Home", () => {
 
     expect(await screen.findByText("Main lot")).toBeInTheDocument();
     expect(list).toHaveBeenCalledTimes(2);
+  });
+
+  describe("unpaid parking reminder", () => {
+    const olderUnpaid: HistoryRecord = {
+      reservationId: "res-old",
+      sessionId: "ses-old",
+      status: "completed",
+      date: new Date("2026-11-08T09:00").toISOString(),
+      entryTime: new Date("2026-11-08T09:00").toISOString(),
+      exitTime: new Date("2026-11-08T12:00").toISOString(),
+      spotId: "spot-1",
+      spotNumber: "A1",
+      lotId: "lot-1",
+      lotName: "Main lot",
+      amountDue: 300,
+      pricePaid: 0,
+      paymentStatus: "unpaid",
+    };
+
+    const newerUnpaid: HistoryRecord = {
+      ...olderUnpaid,
+      reservationId: "res-new",
+      sessionId: "ses-new",
+      date: new Date("2026-11-10T09:00").toISOString(),
+      entryTime: new Date("2026-11-10T09:00").toISOString(),
+      exitTime: new Date("2026-11-10T13:00").toISOString(),
+      amountDue: 400,
+      paymentStatus: null,
+    };
+
+    const olderPayment: Payment = {
+      sessionId: "ses-old",
+      reservationId: "res-old",
+      lot: { id: "lot-1", name: "Main lot" },
+      spot: { id: "spot-1", spotNumber: "A1" },
+      entryTime: olderUnpaid.entryTime!,
+      exitTime: olderUnpaid.exitTime!,
+      amountDue: 300,
+      currency: "CZK",
+      status: "unpaid",
+      attempts: 0,
+      providerRef: null,
+      paidAt: null,
+    };
+
+    it("shows total owed for multiple unpaid parkings and opens PayModal for the oldest", async () => {
+      vi.spyOn(reservationApi, "current").mockResolvedValue([]);
+      vi.spyOn(lotApi, "list").mockResolvedValue(mockLots);
+      vi.spyOn(historyApi, "list").mockResolvedValue([
+        newerUnpaid,
+        {
+          ...olderUnpaid,
+          reservationId: "res-paid",
+          sessionId: "ses-paid",
+          amountDue: 200,
+          pricePaid: 200,
+          paymentStatus: "paid",
+        },
+        {
+          ...olderUnpaid,
+          reservationId: "res-noses",
+          sessionId: null,
+          amountDue: 500,
+        },
+        olderUnpaid,
+      ]);
+      const getPayment = vi
+        .spyOn(paymentApi, "get")
+        .mockResolvedValue(olderPayment);
+      const user = userEvent.setup();
+      renderPage();
+
+      const payNow = await screen.findByRole("button", { name: "Pay now" });
+      expect(payNow.closest(".due")).toHaveTextContent(
+        "You still owe 700 Kč for 2 past parkings.",
+      );
+
+      await user.click(payNow);
+      expect(getPayment).toHaveBeenCalledWith("ses-old");
+      expect(
+        await screen.findByRole("dialog", { name: "Pay for parking" }),
+      ).toBeInTheDocument();
+    });
+
+    it("uses singular copy for one unpaid parking and reloads quietly after paying", async () => {
+      vi.spyOn(reservationApi, "current").mockResolvedValue([]);
+      vi.spyOn(lotApi, "list").mockResolvedValue(mockLots);
+      const historySpy = vi
+        .spyOn(historyApi, "list")
+        .mockResolvedValueOnce([olderUnpaid])
+        .mockResolvedValueOnce([
+          { ...olderUnpaid, pricePaid: 300, paymentStatus: "paid" },
+        ]);
+      vi.spyOn(paymentApi, "get").mockResolvedValue(olderPayment);
+      const result: PayResult = {
+        ...olderPayment,
+        status: "paid",
+        attempts: 1,
+        providerRef: "mock-ref-1",
+        paidAt: new Date("2026-11-11T10:00").toISOString(),
+        outcome: "success",
+      };
+      vi.spyOn(paymentApi, "pay").mockResolvedValue(result);
+      const user = userEvent.setup();
+      renderPage();
+
+      const payNow = await screen.findByRole("button", { name: "Pay now" });
+      expect(payNow.closest(".due")).toHaveTextContent(
+        "You still owe 300 Kč for a past parking.",
+      );
+
+      await user.click(payNow);
+      const dialog = await screen.findByRole("dialog", {
+        name: "Pay for parking",
+      });
+      await user.click(
+        within(dialog).getByRole("button", { name: "Pay 300 Kč" }),
+      );
+
+      // Modal stays open on the paid screen while history refreshes quietly.
+      expect(await screen.findByRole("status")).toHaveTextContent(
+        "300 Kč paid",
+      );
+      expect(historySpy).toHaveBeenCalledTimes(2);
+
+      await user.click(screen.getByRole("button", { name: "Done" }));
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+      expect(screen.queryByText(/You still owe/)).not.toBeInTheDocument();
+    });
+
+    it("hides the reminder when nothing is due", async () => {
+      vi.spyOn(reservationApi, "current").mockResolvedValue([]);
+      vi.spyOn(lotApi, "list").mockResolvedValue(mockLots);
+      vi.spyOn(historyApi, "list").mockResolvedValue([
+        { ...olderUnpaid, pricePaid: 300, paymentStatus: "paid" },
+      ]);
+      renderPage();
+
+      expect(await screen.findByText("Main lot")).toBeInTheDocument();
+      expect(screen.queryByText(/You still owe/)).not.toBeInTheDocument();
+      expect(
+        screen.queryByRole("button", { name: "Pay now" }),
+      ).not.toBeInTheDocument();
+    });
+
+    it("hides the reminder without breaking Home when history fails", async () => {
+      vi.spyOn(reservationApi, "current").mockResolvedValue([]);
+      vi.spyOn(lotApi, "list").mockResolvedValue(mockLots);
+      vi.spyOn(historyApi, "list").mockRejectedValue(
+        new ApiError("History unavailable", 500),
+      );
+      renderPage();
+
+      expect(await screen.findByText("Main lot")).toBeInTheDocument();
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+      expect(screen.queryByText(/You still owe/)).not.toBeInTheDocument();
+    });
   });
 });
