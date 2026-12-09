@@ -1,18 +1,61 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useParams } from "react-router";
+import { ApiError } from "../api/client";
 import { lotApi } from "../api/lotApi";
+import { paymentApi } from "../api/paymentApi";
 import { reservationApi } from "../api/reservationApi";
-import type { Reservation } from "../types/reservation";
+import PayModal from "../components/PayModal";
 import { PageSkeleton } from "../components/Skeleton";
-import { formatWindow, statusPills } from "../utils/reservationFormat";
+import { useAuth } from "../context/AuthContext";
+import type { Reservation } from "../types/reservation";
+import {
+  getParkingEntryTime,
+  removeParkingEntryTime,
+  setParkingEntryTime,
+} from "../utils/parkingEntryStorage";
+import {
+  canStartParking,
+  formatCzk,
+  formatElapsed,
+  formatWindow,
+  startWindowHint,
+  statusPills,
+} from "../utils/reservationFormat";
+
+function formatClock(iso: string): string {
+  return new Date(iso).toLocaleTimeString("en-GB", {
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
+function errorMessage(err: unknown, fallback: string): string {
+  return err instanceof Error && err.message ? err.message : fallback;
+}
 
 export default function ReservationDetail() {
   const { id } = useParams<{ id: string }>();
+  const { user } = useAuth();
   const [reservation, setReservation] = useState<Reservation | null>(null);
   const [loading, setLoading] = useState(Boolean(id));
   const [error, setError] = useState<string | null>(null);
   const [notFound, setNotFound] = useState(!id);
   const [place, setPlace] = useState<{ lot: string; spot: string | null }>();
+  const [reloadCount, setReloadCount] = useState(0);
+  const [now, setNow] = useState(() => new Date());
+  const [busy, setBusy] = useState<"start" | "end" | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<{
+    text: string;
+    sessionId?: string;
+  } | null>(null);
+  const [payingSessionId, setPayingSessionId] = useState<string | null>(null);
+  const inFlightRef = useRef(false);
+
+  useEffect(() => {
+    const timer = setInterval(() => setNow(new Date()), 60_000);
+    return () => clearInterval(timer);
+  }, []);
 
   useEffect(() => {
     if (!id) return;
@@ -21,7 +64,11 @@ export default function ReservationDetail() {
     reservationApi.get(id).then(
       (data) => {
         if (!ignore) {
+          if (data.status !== "active") {
+            removeParkingEntryTime(data.id);
+          }
           setReservation(data);
+          setError(null);
           setLoading(false);
           lotApi.get(data.lotId).then(
             (lot) => {
@@ -43,6 +90,7 @@ export default function ReservationDetail() {
             "status" in err &&
             (err as { status: number }).status === 404
           ) {
+            removeParkingEntryTime(id);
             setNotFound(true);
           } else {
             setError(
@@ -59,7 +107,78 @@ export default function ReservationDetail() {
     return () => {
       ignore = true;
     };
-  }, [id]);
+  }, [id, reloadCount]);
+
+  async function handleStart() {
+    if (!reservation || inFlightRef.current) return;
+    inFlightRef.current = true;
+    setBusy("start");
+    setActionError(null);
+    try {
+      const result = await reservationApi.start(reservation.id);
+      setParkingEntryTime(reservation.id, result.session.entryTime);
+      setNow(new Date());
+      setReservation(result.reservation);
+      setNotice({
+        text: `Parking started at ${formatClock(result.session.entryTime)}.`,
+      });
+      setReloadCount((count) => count + 1);
+    } catch (err) {
+      setActionError(
+        errorMessage(err, "Starting parking failed. Please try again."),
+      );
+      if (
+        err instanceof ApiError &&
+        (err.status === 409 || err.status === 422)
+      ) {
+        setReloadCount((count) => count + 1);
+      }
+    } finally {
+      inFlightRef.current = false;
+      setBusy(null);
+    }
+  }
+
+  async function handleEnd() {
+    if (!reservation || inFlightRef.current) return;
+    inFlightRef.current = true;
+    setBusy("end");
+    setActionError(null);
+    try {
+      const result = await reservationApi.end(reservation.id);
+      removeParkingEntryTime(reservation.id);
+      setReservation(result.reservation);
+      setReloadCount((count) => count + 1);
+
+      let amountDue: number | null = null;
+      try {
+        const payment = await paymentApi.get(result.session.id);
+        amountDue = payment.amountDue;
+      } catch {
+        // Still offer Pay now so the user can retry loading the receipt in PayModal.
+      }
+      setNotice({
+        text:
+          amountDue !== null
+            ? `Parking ended. ${formatCzk(amountDue)} to pay.`
+            : "Parking ended.",
+        sessionId: result.session.id,
+      });
+    } catch (err) {
+      setActionError(
+        errorMessage(err, "Ending parking failed. Please try again."),
+      );
+      if (
+        err instanceof ApiError &&
+        (err.status === 409 || err.status === 422)
+      ) {
+        setReloadCount((count) => count + 1);
+      }
+    } finally {
+      inFlightRef.current = false;
+      setBusy(null);
+    }
+  }
 
   if (loading) {
     return (
@@ -107,6 +226,13 @@ export default function ReservationDetail() {
     );
   }
 
+  const isOwner = user?.id === reservation.userId;
+  const canStart = canStartParking(reservation, now);
+  const entryTime =
+    reservation.status === "active"
+      ? getParkingEntryTime(reservation.id)
+      : null;
+
   return (
     <div className="page" aria-label="Reservation Details">
       <div className="head">
@@ -138,9 +264,94 @@ export default function ReservationDetail() {
           <dd className="tabular">
             {formatWindow(reservation.startTime, reservation.endTime)}
           </dd>
+          {entryTime && (
+            <>
+              <dt>Parked for</dt>
+              <dd className="tabular">{formatElapsed(entryTime, now)}</dd>
+            </>
+          )}
         </dl>
       </section>
+
+      {actionError && (
+        <div role="alert" className="err">
+          {actionError}
+        </div>
+      )}
+
+      {isOwner &&
+        (reservation.status === "reserved" ||
+          reservation.status === "active") && (
+          <div className="hero-acts">
+            {reservation.status === "active" ? (
+              <button
+                type="button"
+                className="btn btn-primary"
+                disabled={busy !== null}
+                onClick={() => void handleEnd()}
+              >
+                {busy === "end" ? "Ending…" : "End parking"}
+              </button>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  disabled={!canStart || busy !== null}
+                  onClick={() => void handleStart()}
+                >
+                  {busy === "start" ? "Starting…" : "Start parking"}
+                </button>
+                {!canStart && (
+                  <span className="faint small">
+                    {startWindowHint(
+                      reservation.startTime,
+                      reservation.endTime,
+                      now,
+                    )}
+                  </span>
+                )}
+              </>
+            )}
+          </div>
+        )}
+
       <div>{back}</div>
+
+      {payingSessionId && (
+        <PayModal
+          key={payingSessionId}
+          sessionId={payingSessionId}
+          onClose={() => setPayingSessionId(null)}
+          onPaid={() => {
+            setNotice((current) =>
+              current?.sessionId === payingSessionId ? null : current,
+            );
+            setReloadCount((count) => count + 1);
+          }}
+        />
+      )}
+
+      {notice && (
+        <div className="toast" role="status">
+          <span>{notice.text}</span>
+          {notice.sessionId && (
+            <button
+              type="button"
+              onClick={() => setPayingSessionId(notice.sessionId!)}
+            >
+              Pay now
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => setNotice(null)}
+            aria-label="Dismiss notification"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
     </div>
   );
 }

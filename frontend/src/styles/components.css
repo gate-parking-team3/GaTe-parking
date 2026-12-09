@@ -1359,3 +1359,11 @@ td {
 .due b {
   color: var(--ink);
 }
+
+/* Elapsed time display for an active parking session on Home. */
+.timer {
+  font-size: var(--text-3xl);
+  font-weight: var(--weight-strong);
+  letter-spacing: var(--tracking-display);
+  font-variant-numeric: tabular-nums;
+}

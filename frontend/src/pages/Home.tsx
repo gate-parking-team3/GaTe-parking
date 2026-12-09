@@ -1,7 +1,9 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
+import { ApiError } from "../api/client";
 import { historyApi } from "../api/historyApi";
 import { lotApi } from "../api/lotApi";
+import { paymentApi } from "../api/paymentApi";
 import { reservationApi } from "../api/reservationApi";
 import PayModal from "../components/PayModal";
 import Plate from "../components/Plate";
@@ -10,7 +12,18 @@ import type { HistoryRecord } from "../types/history";
 import type { ParkingLot } from "../types/lot";
 import type { CurrentReservation } from "../types/reservation";
 import { HeroSkeleton, LotRowsSkeleton } from "../components/Skeleton";
-import { formatCzk } from "../utils/reservationFormat";
+import {
+  getParkingEntryTime,
+  pruneParkingEntryTimes,
+  removeParkingEntryTime,
+  setParkingEntryTime,
+} from "../utils/parkingEntryStorage";
+import {
+  canStartParking,
+  formatCzk,
+  formatElapsed,
+  startWindowHint,
+} from "../utils/reservationFormat";
 
 function greeting(now: Date): string {
   const hour = now.getHours();
@@ -80,10 +93,20 @@ function Hero({
   booking,
   lots,
   now,
+  entryTime,
+  busy,
+  error,
+  onStart,
+  onEnd,
 }: {
   booking: CurrentReservation | null;
   lots: ParkingLot[];
   now: Date;
+  entryTime?: string;
+  busy?: "start" | "end";
+  error?: string;
+  onStart?: (id: string) => void;
+  onEnd?: (id: string) => void;
 }) {
   if (!booking) {
     return (
@@ -108,6 +131,7 @@ function Hero({
   const start = new Date(booking.startTime);
   const end = new Date(booking.endTime);
   const parked = booking.status === "active";
+  const canStart = canStartParking(booking, now);
   const isEv = spot?.type === "ev";
   const [label, pillClass] = parked
     ? ["Parked", "pill green"]
@@ -141,6 +165,12 @@ function Hero({
             </div>
           </div>
         )}
+        {parked && entryTime && (
+          <div>
+            <div className="faint small">Parked for</div>
+            <div className="timer">{formatElapsed(entryTime, now)}</div>
+          </div>
+        )}
         <dl className="facts">
           <div>
             <dt>Time</dt>
@@ -158,9 +188,40 @@ function Hero({
             </div>
           )}
         </dl>
+        {error && (
+          <div role="alert" className="err">
+            {error}
+          </div>
+        )}
         <div className="hero-acts">
+          {parked ? (
+            <button
+              type="button"
+              className="btn btn-primary btn-lg"
+              disabled={busy !== undefined}
+              onClick={() => onEnd?.(booking.id)}
+            >
+              {busy === "end" ? "Ending…" : "End parking"}
+            </button>
+          ) : (
+            <>
+              <button
+                type="button"
+                className="btn btn-primary btn-lg"
+                disabled={!canStart || busy !== undefined}
+                onClick={() => onStart?.(booking.id)}
+              >
+                {busy === "start" ? "Starting…" : "Start parking"}
+              </button>
+              {!canStart && (
+                <span className="faint small">
+                  {startWindowHint(booking.startTime, booking.endTime, now)}
+                </span>
+              )}
+            </>
+          )}
           <Link
-            className="btn btn-primary btn-lg"
+            className="btn btn-ghost btn-lg"
             to={`/reservations/${encodeURIComponent(booking.id)}`}
           >
             Details
@@ -182,10 +243,17 @@ export default function Home() {
   const [history, setHistory] = useState<HistoryRecord[]>([]);
   const [historyReloadCount, setHistoryReloadCount] = useState(0);
   const [payingSessionId, setPayingSessionId] = useState<string | null>(null);
+  const [busyById, setBusyById] = useState<Record<string, "start" | "end">>({});
+  const [errorsById, setErrorsById] = useState<Record<string, string>>({});
+  const [notice, setNotice] = useState<{
+    text: string;
+    sessionId?: string;
+  } | null>(null);
   const [now, setNow] = useState(() => new Date());
+  const inFlightRef = useRef(new Set<string>());
 
   useEffect(() => {
-    const timer = setInterval(() => setNow(new Date()), 30000);
+    const timer = setInterval(() => setNow(new Date()), 60_000);
     return () => clearInterval(timer);
   }, []);
 
@@ -193,7 +261,14 @@ export default function Home() {
     let ignore = false;
     reservationApi.current().then(
       (data) => {
-        if (!ignore) setBookings(Array.isArray(data) ? data : []);
+        if (!ignore) {
+          const list = Array.isArray(data) ? data : [];
+          pruneParkingEntryTimes(
+            list.filter((b) => b.status === "active").map((b) => b.id),
+          );
+          setBookings(list);
+          setBookingsError(null);
+        }
       },
       (err: unknown) => {
         if (!ignore) {
@@ -205,7 +280,10 @@ export default function Home() {
     );
     lotApi.list().then(
       (data) => {
-        if (!ignore) setLots(Array.isArray(data) ? data : []);
+        if (!ignore) {
+          setLots(Array.isArray(data) ? data : []);
+          setLotsError(null);
+        }
       },
       (err: unknown) => {
         if (!ignore) {
@@ -237,6 +315,106 @@ export default function Home() {
     setBookingsError(null);
     setLotsError(null);
     setReloadCount((count) => count + 1);
+  }
+
+  function clearBookingError(id: string) {
+    setErrorsById((current) => {
+      if (!(id in current)) return current;
+      const next = { ...current };
+      delete next[id];
+      return next;
+    });
+  }
+
+  function clearBookingBusy(id: string) {
+    setBusyById((current) => {
+      if (!(id in current)) return current;
+      const next = { ...current };
+      delete next[id];
+      return next;
+    });
+  }
+
+  async function handleStart(id: string) {
+    if (inFlightRef.current.has(id)) return;
+    inFlightRef.current.add(id);
+    setBusyById((current) => ({ ...current, [id]: "start" }));
+    clearBookingError(id);
+    try {
+      const result = await reservationApi.start(id);
+      setParkingEntryTime(id, result.session.entryTime);
+      setNow(new Date());
+      setBookings(
+        (current) =>
+          current?.map((item) =>
+            item.id === id
+              ? { ...item, status: result.reservation.status }
+              : item,
+          ) ?? current,
+      );
+      setNotice({
+        text: `Parking started at ${formatTime(new Date(result.session.entryTime))}.`,
+      });
+      setReloadCount((count) => count + 1);
+    } catch (err) {
+      setErrorsById((current) => ({
+        ...current,
+        [id]: errorMessage(err, "Starting parking failed. Please try again."),
+      }));
+      if (
+        err instanceof ApiError &&
+        (err.status === 409 || err.status === 422)
+      ) {
+        setReloadCount((count) => count + 1);
+      }
+    } finally {
+      inFlightRef.current.delete(id);
+      clearBookingBusy(id);
+    }
+  }
+
+  async function handleEnd(id: string) {
+    if (inFlightRef.current.has(id)) return;
+    inFlightRef.current.add(id);
+    setBusyById((current) => ({ ...current, [id]: "end" }));
+    clearBookingError(id);
+    try {
+      const result = await reservationApi.end(id);
+      removeParkingEntryTime(id);
+      setBookings(
+        (current) => current?.filter((item) => item.id !== id) ?? current,
+      );
+      setReloadCount((count) => count + 1);
+
+      let amountDue: number | null = null;
+      try {
+        const payment = await paymentApi.get(result.session.id);
+        amountDue = payment.amountDue;
+      } catch {
+        // Still offer Pay now so the user can retry loading the receipt in PayModal.
+      }
+      setNotice({
+        text:
+          amountDue !== null
+            ? `Parking ended. ${formatCzk(amountDue)} to pay.`
+            : "Parking ended.",
+        sessionId: result.session.id,
+      });
+    } catch (err) {
+      setErrorsById((current) => ({
+        ...current,
+        [id]: errorMessage(err, "Ending parking failed. Please try again."),
+      }));
+      if (
+        err instanceof ApiError &&
+        (err.status === 409 || err.status === 422)
+      ) {
+        setReloadCount((count) => count + 1);
+      }
+    } finally {
+      inFlightRef.current.delete(id);
+      clearBookingBusy(id);
+    }
   }
 
   const firstName = user?.name.split(/\s+/)[0] ?? "";
@@ -287,6 +465,15 @@ export default function Home() {
                 booking={booking}
                 lots={lots ?? []}
                 now={now}
+                entryTime={
+                  booking.status === "active"
+                    ? (getParkingEntryTime(booking.id) ?? undefined)
+                    : undefined
+                }
+                busy={busyById[booking.id]}
+                error={errorsById[booking.id]}
+                onStart={handleStart}
+                onEnd={handleEnd}
               />
             ))
           )}
@@ -372,8 +559,34 @@ export default function Home() {
           key={payingSessionId}
           sessionId={payingSessionId}
           onClose={() => setPayingSessionId(null)}
-          onPaid={() => setHistoryReloadCount((count) => count + 1)}
+          onPaid={() => {
+            setHistoryReloadCount((count) => count + 1);
+            setNotice((current) =>
+              current?.sessionId === payingSessionId ? null : current,
+            );
+          }}
         />
+      )}
+
+      {notice && (
+        <div className="toast" role="status">
+          <span>{notice.text}</span>
+          {notice.sessionId && (
+            <button
+              type="button"
+              onClick={() => setPayingSessionId(notice.sessionId!)}
+            >
+              Pay now
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => setNotice(null)}
+            aria-label="Dismiss notification"
+          >
+            Dismiss
+          </button>
+        </div>
       )}
     </div>
   );

@@ -78,3 +78,18 @@ export interface LotSpot {
   available: boolean;
   reason: SpotReason | null;
 }
+
+// Parking session opened/closed by POST /api/reservations/:id/start and /end (US 3).
+export interface ParkingSession {
+  id: string;
+  spotId: string;
+  vehicleId: string;
+  reservationId: string;
+  entryTime: string;
+  exitTime: string | null;
+}
+
+export interface ParkingSessionResult {
+  reservation: Reservation;
+  session: ParkingSession;
+}

@@ -1,4 +1,4 @@
-import type { ReservationStatus } from "../types/reservation";
+import type { Reservation, ReservationStatus } from "../types/reservation";
 
 // Status labels and pill colours from docs/design-system.md.
 export const statusPills: Record<ReservationStatus, [string, string]> = {
@@ -31,4 +31,50 @@ export function formatWindow(startTime: string, endTime?: string | null) {
 
 export function formatCzk(amount: number): string {
   return `${amount.toLocaleString("en-GB")} Kč`;
+}
+
+// US 3: start is allowed only while reserved and inside [startTime, endTime).
+export function canStartParking(
+  reservation: Pick<Reservation, "status" | "startTime" | "endTime">,
+  now: Date = new Date(),
+): boolean {
+  if (reservation.status !== "reserved") return false;
+  const at = now.getTime();
+  return (
+    at >= new Date(reservation.startTime).getTime() &&
+    at < new Date(reservation.endTime).getTime()
+  );
+}
+
+export function startWindowHint(
+  startTime: string,
+  endTime: string,
+  now: Date = new Date(),
+): string {
+  const start = new Date(startTime);
+  const end = new Date(endTime);
+  if (now.getTime() >= end.getTime()) return "Booking window has ended";
+  const time = formatClock(start);
+  if (start.toDateString() === now.toDateString()) {
+    return `Available from ${time}`;
+  }
+  const day = start.toLocaleDateString("en-GB", {
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+  });
+  return `Available from ${time}, ${day}`;
+}
+
+export function formatElapsed(
+  entryTime: string,
+  now: Date = new Date(),
+): string {
+  const mins = Math.max(
+    0,
+    Math.floor((now.getTime() - new Date(entryTime).getTime()) / 60000),
+  );
+  const hours = Math.floor(mins / 60);
+  const rem = String(mins % 60).padStart(2, "0");
+  return `${hours} h ${rem} min`;
 }
