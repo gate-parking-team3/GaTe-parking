@@ -205,15 +205,16 @@ function Hero({
             </button>
           ) : (
             <>
-              <button
-                type="button"
-                className="btn btn-primary btn-lg"
-                disabled={!canStart || busy !== undefined}
-                onClick={() => onStart?.(booking.id)}
-              >
-                {busy === "start" ? "Starting…" : "Start parking"}
-              </button>
-              {!canStart && (
+              {canStart || busy === "start" ? (
+                <button
+                  type="button"
+                  className="btn btn-primary btn-lg"
+                  disabled={busy !== undefined}
+                  onClick={() => onStart?.(booking.id)}
+                >
+                  {busy === "start" ? "Starting…" : "Start parking"}
+                </button>
+              ) : (
                 <span className="faint small">
                   {startWindowHint(booking.startTime, booking.endTime, now)}
                 </span>
@@ -253,7 +254,11 @@ export default function Home() {
   const inFlightRef = useRef(new Set<string>());
 
   useEffect(() => {
-    const timer = setInterval(() => setNow(new Date()), 60_000);
+    // Parking starts and ends with the booking on the server, so look again every minute.
+    const timer = setInterval(() => {
+      setNow(new Date());
+      setReloadCount((count) => count + 1);
+    }, 60_000);
     return () => clearInterval(timer);
   }, []);
 
@@ -467,7 +472,7 @@ export default function Home() {
                 now={now}
                 entryTime={
                   booking.status === "active"
-                    ? (getParkingEntryTime(booking.id) ?? undefined)
+                    ? (getParkingEntryTime(booking.id) ?? booking.startTime)
                     : undefined
                 }
                 busy={busyById[booking.id]}

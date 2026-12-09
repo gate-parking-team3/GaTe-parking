@@ -218,6 +218,16 @@ export function memoryReservationStore(seed: Seed = {}): ReservationStore {
         .filter((r) => r.status === "active")
         .map((r) => ({ ...r }));
     },
+    async listDueForSettle(now) {
+      return reservations
+        .filter(
+          (r) =>
+            (r.status === "reserved" && r.startTime <= now) ||
+            (r.status === "active" && r.endTime <= now),
+        )
+        .sort((a, b) => a.startTime.getTime() - b.startTime.getTime())
+        .map((r) => ({ ...r }));
+    },
     async startParking(id, entryTime) {
       const reservation = reservations.find((r) => r.id === id);
       if (!reservation || reservation.status !== "reserved") {
