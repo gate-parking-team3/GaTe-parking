@@ -1,9 +1,11 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter } from "react-router";
+import { MemoryRouter, Route, Routes } from "react-router";
 import { ApiError } from "../api/client";
 import { historyApi } from "../api/historyApi";
+import { paymentApi } from "../api/paymentApi";
 import type { HistoryRecord } from "../types/history";
+import type { Payment, PayResult } from "../types/payment";
 import { reservationApi } from "../api/reservationApi";
 import { vehicleApi } from "../api/vehicleApi";
 import type { CurrentReservation, ParkingLot } from "../types/reservation";
@@ -82,7 +84,10 @@ const cancelledRecord: HistoryRecord = {
 function renderPage() {
   render(
     <MemoryRouter>
-      <Reservations />
+      <Routes>
+        <Route path="/" element={<Reservations />} />
+        <Route path="/reservations/:id" element={<p>Booking detail page</p>} />
+      </Routes>
     </MemoryRouter>,
   );
 }
@@ -279,5 +284,153 @@ describe("Reservations", () => {
     await user.click(screen.getByRole("button", { name: "Try again" }));
 
     expect(await findRow("E1")).toBeInTheDocument();
+  });
+
+  describe("past payments", () => {
+    const unpaidPast: HistoryRecord = {
+      ...pastRecord,
+      reservationId: "res-11",
+      sessionId: "ses-11",
+      spotNumber: "D1",
+      entryTime: new Date("2025-03-05T09:00").toISOString(),
+      exitTime: new Date("2025-03-05T13:00").toISOString(),
+      amountDue: 400,
+      pricePaid: 0,
+      paymentStatus: "unpaid",
+    };
+
+    const paidPast: HistoryRecord = {
+      ...unpaidPast,
+      reservationId: "res-12",
+      sessionId: "ses-12",
+      spotNumber: "D2",
+      amountDue: 300,
+      pricePaid: 300,
+      paymentStatus: "paid",
+    };
+
+    const unpaidPayment: Payment = {
+      sessionId: "ses-11",
+      reservationId: "res-11",
+      lot: { id: "lot-1", name: "Main lot" },
+      spot: { id: "spot-11", spotNumber: "D1" },
+      entryTime: unpaidPast.entryTime!,
+      exitTime: unpaidPast.exitTime!,
+      amountDue: 400,
+      currency: "CZK",
+      status: "unpaid",
+      attempts: 0,
+      providerRef: null,
+      paidAt: null,
+    };
+
+    it("shows Pay button only for unpaid completed rows and Paid label for paid rows", async () => {
+      vi.spyOn(historyApi, "list").mockResolvedValue([
+        unpaidPast,
+        paidPast,
+        {
+          ...unpaidPast,
+          reservationId: "res-13",
+          sessionId: null,
+          spotNumber: "D3",
+        },
+        pastRecord,
+        cancelledRecord,
+      ]);
+      renderPage();
+
+      const dueRow = await findRow("D1");
+      expect(
+        within(dueRow).getByRole("button", { name: "Pay 400 Kč" }),
+      ).toBeInTheDocument();
+
+      const paidRow = await findRow("D2");
+      expect(paidRow).toHaveTextContent("300 Kč · Paid");
+      expect(within(paidRow).queryByRole("button")).not.toBeInTheDocument();
+
+      const noSessionRow = await findRow("D3");
+      expect(within(noSessionRow).getByText("Done")).toBeInTheDocument();
+      expect(
+        within(noSessionRow).queryByRole("button"),
+      ).not.toBeInTheDocument();
+
+      const nullAmountRow = await findRow("B9");
+      expect(within(nullAmountRow).getByText("Done")).toBeInTheDocument();
+      expect(
+        within(nullAmountRow).queryByRole("button"),
+      ).not.toBeInTheDocument();
+
+      const cancelledRow = await findRow("C3");
+      expect(within(cancelledRow).getByText("Cancelled")).toBeInTheDocument();
+      expect(
+        within(cancelledRow).queryByRole("button"),
+      ).not.toBeInTheDocument();
+    });
+
+    it("opens PayModal without navigating when Pay is clicked and updates row to Paid", async () => {
+      const historySpy = vi
+        .spyOn(historyApi, "list")
+        .mockResolvedValueOnce([unpaidPast, paidPast])
+        .mockResolvedValueOnce([
+          { ...unpaidPast, pricePaid: 400, paymentStatus: "paid" },
+          paidPast,
+        ]);
+      vi.spyOn(paymentApi, "get").mockResolvedValue(unpaidPayment);
+      const payResult: PayResult = {
+        ...unpaidPayment,
+        status: "paid",
+        attempts: 1,
+        providerRef: "mock-ref-11",
+        paidAt: new Date("2025-03-05T13:05").toISOString(),
+        outcome: "success",
+      };
+      vi.spyOn(paymentApi, "pay").mockResolvedValue(payResult);
+      const user = userEvent.setup();
+      renderPage();
+
+      const dueRow = await findRow("D1");
+      await user.click(
+        within(dueRow).getByRole("button", { name: "Pay 400 Kč" }),
+      );
+
+      // Clicking Pay opens the modal and does not navigate to the detail route.
+      expect(screen.queryByText("Booking detail page")).not.toBeInTheDocument();
+      const dialog = await screen.findByRole("dialog", {
+        name: "Pay for parking",
+      });
+      await user.click(
+        within(dialog).getByRole("button", { name: "Pay 400 Kč" }),
+      );
+
+      expect(await screen.findByRole("status")).toHaveTextContent(
+        "400 Kč paid",
+      );
+      expect(historySpy).toHaveBeenCalledTimes(2);
+      expect(
+        screen.queryByText("Loading past bookings"),
+      ).not.toBeInTheDocument();
+
+      await user.click(screen.getByRole("button", { name: "Done" }));
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+
+      const updatedRow = await findRow("D1");
+      expect(updatedRow).toHaveTextContent("400 Kč · Paid");
+      expect(within(updatedRow).queryByRole("button")).not.toBeInTheDocument();
+    });
+
+    it("keeps the row link navigating to the booking detail page", async () => {
+      vi.spyOn(historyApi, "list").mockResolvedValue([unpaidPast]);
+      const user = userEvent.setup();
+      renderPage();
+
+      const dueRow = await findRow("D1");
+      await user.click(
+        within(dueRow).getByRole("link", { name: "Main lot, spot D1" }),
+      );
+
+      expect(
+        await screen.findByText("Booking detail page"),
+      ).toBeInTheDocument();
+    });
   });
 });

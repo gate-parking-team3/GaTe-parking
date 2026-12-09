@@ -1,12 +1,16 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router";
+import { historyApi } from "../api/historyApi";
 import { lotApi } from "../api/lotApi";
 import { reservationApi } from "../api/reservationApi";
+import PayModal from "../components/PayModal";
 import Plate from "../components/Plate";
 import { useAuth } from "../context/AuthContext";
+import type { HistoryRecord } from "../types/history";
 import type { ParkingLot } from "../types/lot";
 import type { CurrentReservation } from "../types/reservation";
 import { HeroSkeleton, LotRowsSkeleton } from "../components/Skeleton";
+import { formatCzk } from "../utils/reservationFormat";
 
 function greeting(now: Date): string {
   const hour = now.getHours();
@@ -40,6 +44,20 @@ function formatDay(date: Date, now: Date): string {
 
 function errorMessage(err: unknown, fallback: string): string {
   return err instanceof Error ? err.message : fallback;
+}
+
+type UnpaidRecord = HistoryRecord & { sessionId: string; amountDue: number };
+
+function unpaidParkings(records: HistoryRecord[]): UnpaidRecord[] {
+  return records
+    .filter(
+      (record): record is UnpaidRecord =>
+        record.status === "completed" &&
+        record.amountDue !== null &&
+        record.paymentStatus !== "paid" &&
+        record.sessionId !== null,
+    )
+    .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
 }
 
 /**
@@ -161,6 +179,9 @@ export default function Home() {
   const [lots, setLots] = useState<ParkingLot[] | null>(null);
   const [lotsError, setLotsError] = useState<string | null>(null);
   const [reloadCount, setReloadCount] = useState(0);
+  const [history, setHistory] = useState<HistoryRecord[]>([]);
+  const [historyReloadCount, setHistoryReloadCount] = useState(0);
+  const [payingSessionId, setPayingSessionId] = useState<string | null>(null);
   const [now, setNow] = useState(() => new Date());
 
   useEffect(() => {
@@ -197,6 +218,21 @@ export default function Home() {
     };
   }, [reloadCount]);
 
+  useEffect(() => {
+    let ignore = false;
+    historyApi.list().then(
+      (data) => {
+        if (!ignore) setHistory(Array.isArray(data) ? data : []);
+      },
+      () => {
+        if (!ignore) setHistory([]);
+      },
+    );
+    return () => {
+      ignore = true;
+    };
+  }, [reloadCount, historyReloadCount]);
+
   function retry() {
     setBookingsError(null);
     setLotsError(null);
@@ -205,6 +241,9 @@ export default function Home() {
 
   const firstName = user?.name.split(/\s+/)[0] ?? "";
   const { featured, later } = pickFeatured(bookings ?? []);
+  const unpaid = unpaidParkings(history);
+  const totalDue = unpaid.reduce((sum, record) => sum + record.amountDue, 0);
+  const oldestUnpaid = unpaid[0] ?? null;
   const date = now.toLocaleDateString("en-GB", {
     weekday: "long",
     day: "numeric",
@@ -251,6 +290,25 @@ export default function Home() {
               />
             ))
           )}
+        </div>
+      )}
+
+      {oldestUnpaid && (
+        <div className="due">
+          <span>
+            You still owe <b className="tabular">{formatCzk(totalDue)}</b> for{" "}
+            {unpaid.length === 1
+              ? "a past parking"
+              : `${unpaid.length} past parkings`}
+            .
+          </span>
+          <button
+            type="button"
+            className="btn btn-sm"
+            onClick={() => setPayingSessionId(oldestUnpaid.sessionId)}
+          >
+            Pay now
+          </button>
         </div>
       )}
 
@@ -308,6 +366,15 @@ export default function Home() {
           </section>
         )}
       </div>
+
+      {payingSessionId && (
+        <PayModal
+          key={payingSessionId}
+          sessionId={payingSessionId}
+          onClose={() => setPayingSessionId(null)}
+          onPaid={() => setHistoryReloadCount((count) => count + 1)}
+        />
+      )}
     </div>
   );
 }
