@@ -2,6 +2,7 @@ import type {
   CurrentReservation,
   LotSpot,
   ParkingLot,
+  ParkingSessionResult,
   ParkingSpot,
   Reservation,
   ReservationInput,
@@ -31,6 +32,14 @@ export const reservationApi = {
     ),
   remove: (id: string) =>
     apiClient.delete(`/reservations/${encodeURIComponent(id)}`),
+  start: (id: string) =>
+    apiClient.post<ParkingSessionResult>(
+      `/reservations/${encodeURIComponent(id)}/start`,
+    ),
+  end: (id: string) =>
+    apiClient.post<ParkingSessionResult>(
+      `/reservations/${encodeURIComponent(id)}/end`,
+    ),
   /** Every spot of the lot with whether it can be booked, and why not. */
   lotSpots: (
     lotId: string,

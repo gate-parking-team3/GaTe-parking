@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { ApiError } from "../api/client";
@@ -9,7 +9,10 @@ import { reservationApi } from "../api/reservationApi";
 import type { HistoryRecord } from "../types/history";
 import type { ParkingLot } from "../types/lot";
 import type { Payment, PayResult } from "../types/payment";
-import type { CurrentReservation } from "../types/reservation";
+import type {
+  CurrentReservation,
+  ParkingSessionResult,
+} from "../types/reservation";
 import Home from "./Home";
 
 vi.mock("../context/AuthContext", () => ({
@@ -74,10 +77,12 @@ function renderPage() {
 
 describe("Home", () => {
   beforeEach(() => {
+    localStorage.clear();
     vi.spyOn(historyApi, "list").mockResolvedValue([]);
   });
 
   afterEach(() => {
+    localStorage.clear();
     vi.restoreAllMocks();
   });
 
@@ -365,6 +370,490 @@ describe("Home", () => {
       expect(await screen.findByText("Main lot")).toBeInTheDocument();
       expect(screen.queryByRole("alert")).not.toBeInTheDocument();
       expect(screen.queryByText(/You still owe/)).not.toBeInTheDocument();
+    });
+  });
+
+  describe("start and end parking", () => {
+    function windowBooking(
+      offsetStartMin: number,
+      offsetEndMin: number,
+      overrides: Partial<CurrentReservation> = {},
+    ): CurrentReservation {
+      const base = Date.now();
+      return {
+        ...booking,
+        id: "r-win",
+        status: "reserved",
+        startTime: new Date(base + offsetStartMin * 60_000).toISOString(),
+        endTime: new Date(base + offsetEndMin * 60_000).toISOString(),
+        ...overrides,
+      };
+    }
+
+    function sessionResult(
+      id: string,
+      status: "active" | "completed",
+      entryTime: string,
+      exitTime: string | null = null,
+    ): ParkingSessionResult {
+      return {
+        reservation: {
+          id,
+          userId: "u1",
+          vehicleId: "v1",
+          spotId: "s1",
+          lotId: "lot-1",
+          status,
+          startTime: booking.startTime,
+          endTime: booking.endTime,
+        },
+        session: {
+          id: "ses-ended",
+          spotId: "s1",
+          vehicleId: "v1",
+          reservationId: id,
+          entryTime,
+          exitTime,
+        },
+      };
+    }
+
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it("disables Start parking outside the window with Available from hint", async () => {
+      // Tomorrow at 09:00–12:00 (not today -> includes the day).
+      const tomorrow = new Date();
+      tomorrow.setDate(tomorrow.getDate() + 1);
+      tomorrow.setHours(9, 0, 0, 0);
+      const tomorrowEnd = new Date(tomorrow.getTime() + 3 * 3600_000);
+      vi.spyOn(reservationApi, "current").mockResolvedValue([
+        {
+          ...booking,
+          id: "r-future",
+          status: "reserved",
+          startTime: tomorrow.toISOString(),
+          endTime: tomorrowEnd.toISOString(),
+        },
+      ]);
+      vi.spyOn(lotApi, "list").mockResolvedValue(mockLots);
+      renderPage();
+
+      const startBtn = await screen.findByRole("button", {
+        name: "Start parking",
+      });
+      expect(startBtn).toBeDisabled();
+      expect(screen.getByText(/^Available from 09:00, /)).toBeInTheDocument();
+    });
+
+    it("shows Available from HH:MM without day when the booking is later today", async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: false });
+      vi.setSystemTime(new Date(2026, 10, 16, 8, 0, 0));
+
+      vi.spyOn(reservationApi, "current").mockResolvedValue([
+        {
+          ...booking,
+          id: "r-today",
+          status: "reserved",
+          startTime: new Date(2026, 10, 16, 10, 30, 0).toISOString(),
+          endTime: new Date(2026, 10, 16, 12, 0, 0).toISOString(),
+        },
+      ]);
+      vi.spyOn(lotApi, "list").mockResolvedValue(mockLots);
+      renderPage();
+
+      await act(async () => {
+        await Promise.resolve();
+      });
+
+      expect(
+        screen.getByRole("button", { name: "Start parking" }),
+      ).toBeDisabled();
+      expect(screen.getByText("Available from 10:30")).toBeInTheDocument();
+    });
+
+    it("starts parking inside the window, refreshes quietly, and ticks the parked timer", async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: false });
+      const nowTime = new Date(2026, 10, 16, 9, 15, 0);
+      vi.setSystemTime(nowTime);
+
+      const inWindow: CurrentReservation = {
+        ...booking,
+        id: "r-now",
+        status: "reserved",
+        startTime: new Date(2026, 10, 16, 9, 0, 0).toISOString(),
+        endTime: new Date(2026, 10, 16, 12, 0, 0).toISOString(),
+      };
+      const activeVersion: CurrentReservation = {
+        ...inWindow,
+        status: "active",
+      };
+      const currentSpy = vi
+        .spyOn(reservationApi, "current")
+        .mockResolvedValueOnce([inWindow])
+        .mockResolvedValue([activeVersion]);
+      vi.spyOn(lotApi, "list").mockResolvedValue(mockLots);
+      const startSpy = vi
+        .spyOn(reservationApi, "start")
+        .mockResolvedValue(
+          sessionResult("r-now", "active", nowTime.toISOString()),
+        );
+
+      renderPage();
+      await act(async () => {
+        await Promise.resolve();
+      });
+
+      const startBtn = screen.getByRole("button", { name: "Start parking" });
+      expect(startBtn).toBeEnabled();
+
+      await act(async () => {
+        fireEvent.click(startBtn);
+        await Promise.resolve();
+      });
+
+      expect(startSpy).toHaveBeenCalledWith("r-now");
+      expect(currentSpy).toHaveBeenCalledTimes(2);
+      expect(
+        screen.queryByText("Loading your booking…"),
+      ).not.toBeInTheDocument();
+      expect(
+        screen.getByRole("button", { name: "End parking" }),
+      ).toBeInTheDocument();
+      expect(screen.getByText("Parked for")).toBeInTheDocument();
+      expect(screen.getByText("0 h 00 min")).toBeInTheDocument();
+
+      // Advance clock by 1 minute -> timer ticks to 0 h 01 min.
+      await act(async () => {
+        vi.advanceTimersByTime(60_000);
+      });
+      expect(screen.getByText("0 h 01 min")).toBeInTheDocument();
+    });
+
+    it("prevents double click by disabling the button with Starting… while in flight", async () => {
+      const inWindow = windowBooking(-10, 60);
+      vi.spyOn(reservationApi, "current")
+        .mockResolvedValueOnce([inWindow])
+        .mockResolvedValue([{ ...inWindow, status: "active" }]);
+      vi.spyOn(lotApi, "list").mockResolvedValue(mockLots);
+      let resolveStart!: (value: ParkingSessionResult) => void;
+      const startSpy = vi.spyOn(reservationApi, "start").mockImplementation(
+        () =>
+          new Promise<ParkingSessionResult>((resolve) => {
+            resolveStart = resolve;
+          }),
+      );
+      const user = userEvent.setup();
+      renderPage();
+
+      const startBtn = await screen.findByRole("button", {
+        name: "Start parking",
+      });
+      await user.click(startBtn);
+      fireEvent.click(startBtn);
+
+      expect(startSpy).toHaveBeenCalledTimes(1);
+      expect(startBtn).toBeDisabled();
+      expect(startBtn).toHaveTextContent("Starting…");
+
+      resolveStart(
+        sessionResult(inWindow.id, "active", new Date().toISOString()),
+      );
+      expect(
+        await screen.findByRole("button", { name: "End parking" }),
+      ).toBeInTheDocument();
+    });
+
+    it("keeps busy state and errors scoped per card when two parked cards are shown", async () => {
+      const second: CurrentReservation = {
+        ...booking,
+        id: "r9",
+        vehicle: { ...booking.vehicle!, id: "v2", licensePlate: "5AB1234" },
+        parkingSpot: { ...booking.parkingSpot!, id: "s2", spotNumber: "B7" },
+      };
+      vi.spyOn(reservationApi, "current").mockResolvedValue([booking, second]);
+      vi.spyOn(lotApi, "list").mockResolvedValue(mockLots);
+      let rejectFirst!: (err: unknown) => void;
+      vi.spyOn(reservationApi, "end").mockImplementationOnce(
+        () =>
+          new Promise<ParkingSessionResult>((_, reject) => {
+            rejectFirst = reject;
+          }),
+      );
+      const user = userEvent.setup();
+      renderPage();
+
+      const cardA = (await screen.findByLabelText("Spot A3")).closest(
+        ".hero",
+      ) as HTMLElement;
+      const cardB = screen
+        .getByLabelText("Spot B7")
+        .closest(".hero") as HTMLElement;
+
+      const endA = within(cardA).getByRole("button", { name: "End parking" });
+      const endB = within(cardB).getByRole("button", { name: "End parking" });
+
+      await user.click(endA);
+      expect(endA).toBeDisabled();
+      expect(endA).toHaveTextContent("Ending…");
+      expect(endB).toBeEnabled();
+      expect(endB).toHaveTextContent("End parking");
+
+      rejectFirst(new ApiError("Only the owner can start or end parking", 403));
+
+      expect(await within(cardA).findByRole("alert")).toHaveTextContent(
+        "Only the owner can start or end parking",
+      );
+      expect(within(cardB).queryByRole("alert")).not.toBeInTheDocument();
+    });
+
+    it.each([
+      [
+        409,
+        "The spot or the vehicle is already in use by another parking session",
+        2,
+      ],
+      [422, "Parking can only start within the reservation window", 2],
+      [403, "Only the owner can start or end parking", 1],
+    ])(
+      "shows %i server error in .err and refreshes quietly on 409/422",
+      async (status, message, expectedCurrentCalls) => {
+        const inWindow = windowBooking(-10, 60);
+        const currentSpy = vi
+          .spyOn(reservationApi, "current")
+          .mockResolvedValue([inWindow]);
+        vi.spyOn(lotApi, "list").mockResolvedValue(mockLots);
+        vi.spyOn(reservationApi, "start").mockRejectedValue(
+          new ApiError(message, status),
+        );
+        const user = userEvent.setup();
+        renderPage();
+
+        await user.click(
+          await screen.findByRole("button", { name: "Start parking" }),
+        );
+
+        expect(await screen.findByRole("alert")).toHaveTextContent(message);
+        expect(currentSpy).toHaveBeenCalledTimes(expectedCurrentCalls);
+      },
+    );
+
+    it("ends parking, shows amount to pay notice, and opens PayModal on Pay now", async () => {
+      const currentSpy = vi
+        .spyOn(reservationApi, "current")
+        .mockResolvedValueOnce([booking])
+        .mockResolvedValue([]);
+      vi.spyOn(lotApi, "list").mockResolvedValue(mockLots);
+      const entryIso = new Date("2026-11-16T08:05").toISOString();
+      const exitIso = new Date("2026-11-16T10:15").toISOString();
+      const endSpy = vi
+        .spyOn(reservationApi, "end")
+        .mockResolvedValue(sessionResult("r1", "completed", entryIso, exitIso));
+      const payment: Payment = {
+        sessionId: "ses-ended",
+        reservationId: "r1",
+        lot: { id: "lot-1", name: "Main lot" },
+        spot: { id: "s1", spotNumber: "A3" },
+        entryTime: entryIso,
+        exitTime: exitIso,
+        amountDue: 300,
+        currency: "CZK",
+        status: "unpaid",
+        attempts: 0,
+        providerRef: null,
+        paidAt: null,
+      };
+      const getPayment = vi.spyOn(paymentApi, "get").mockResolvedValue(payment);
+      const user = userEvent.setup();
+      renderPage();
+
+      await user.click(
+        await screen.findByRole("button", { name: "End parking" }),
+      );
+
+      expect(endSpy).toHaveBeenCalledWith("r1");
+      expect(currentSpy).toHaveBeenCalledTimes(2);
+      const toast = await screen.findByRole("status");
+      expect(toast).toHaveTextContent("Parking ended. 300 Kč to pay.");
+
+      await user.click(within(toast).getByRole("button", { name: "Pay now" }));
+      expect(getPayment).toHaveBeenCalledWith("ses-ended");
+      expect(
+        await screen.findByRole("dialog", { name: "Pay for parking" }),
+      ).toBeInTheDocument();
+    });
+
+    it("clears the minute interval on unmount", () => {
+      vi.useFakeTimers();
+      vi.spyOn(reservationApi, "current").mockResolvedValue([]);
+      vi.spyOn(lotApi, "list").mockResolvedValue(mockLots);
+      const clearSpy = vi.spyOn(globalThis, "clearInterval");
+
+      const { unmount } = renderPage();
+      expect(vi.getTimerCount()).toBe(1);
+
+      unmount();
+      expect(clearSpy).toHaveBeenCalledTimes(1);
+      expect(vi.getTimerCount()).toBe(0);
+    });
+
+    it("persists the timer across unmount and remount, and removes it on End", async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: false });
+      const startedAt = new Date(2026, 10, 16, 9, 0, 0);
+      vi.setSystemTime(startedAt);
+
+      const inWindow: CurrentReservation = {
+        ...booking,
+        id: "r-persist",
+        status: "reserved",
+        startTime: new Date(2026, 10, 16, 8, 30, 0).toISOString(),
+        endTime: new Date(2026, 10, 16, 12, 0, 0).toISOString(),
+      };
+      const activeVersion: CurrentReservation = {
+        ...inWindow,
+        status: "active",
+      };
+
+      vi.spyOn(reservationApi, "current")
+        .mockResolvedValueOnce([inWindow])
+        .mockResolvedValueOnce([activeVersion])
+        .mockResolvedValueOnce([activeVersion])
+        .mockResolvedValue([]);
+      vi.spyOn(lotApi, "list").mockResolvedValue(mockLots);
+      vi.spyOn(reservationApi, "start").mockResolvedValue(
+        sessionResult("r-persist", "active", startedAt.toISOString()),
+      );
+      vi.spyOn(reservationApi, "end").mockResolvedValue(
+        sessionResult(
+          "r-persist",
+          "completed",
+          startedAt.toISOString(),
+          new Date(2026, 10, 16, 9, 2, 0).toISOString(),
+        ),
+      );
+      vi.spyOn(paymentApi, "get").mockRejectedValue(new Error("skip"));
+
+      const first = renderPage();
+      await act(async () => {
+        await Promise.resolve();
+      });
+
+      await act(async () => {
+        fireEvent.click(screen.getByRole("button", { name: "Start parking" }));
+        await Promise.resolve();
+      });
+      expect(screen.getByText("0 h 00 min")).toBeInTheDocument();
+      expect(localStorage.getItem("gate-parking:entry:r-persist")).toBe(
+        startedAt.toISOString(),
+      );
+
+      // Simulate navigating away and coming back 1 minute later.
+      first.unmount();
+      vi.setSystemTime(new Date(2026, 10, 16, 9, 1, 0));
+
+      renderPage();
+      await act(async () => {
+        await Promise.resolve();
+      });
+
+      expect(screen.getByText("Parked for")).toBeInTheDocument();
+      expect(screen.getByText("0 h 01 min")).toBeInTheDocument();
+
+      // Advance another minute -> ticks to 0 h 02 min.
+      await act(async () => {
+        vi.advanceTimersByTime(60_000);
+      });
+      expect(screen.getByText("0 h 02 min")).toBeInTheDocument();
+
+      // Ending parking removes the timer and stored key.
+      await act(async () => {
+        fireEvent.click(screen.getByRole("button", { name: "End parking" }));
+        await Promise.resolve();
+      });
+      expect(screen.queryByText("Parked for")).not.toBeInTheDocument();
+      expect(localStorage.getItem("gate-parking:entry:r-persist")).toBeNull();
+    });
+
+    it("hides the timer when nothing is stored or when the stored value is invalid", async () => {
+      vi.spyOn(reservationApi, "current").mockResolvedValue([booking]);
+      vi.spyOn(lotApi, "list").mockResolvedValue(mockLots);
+
+      const first = renderPage();
+      expect(await screen.findByLabelText("Spot A3")).toBeInTheDocument();
+      expect(screen.queryByText("Parked for")).not.toBeInTheDocument();
+      first.unmount();
+
+      localStorage.setItem("gate-parking:entry:r1", "not-a-valid-date");
+      renderPage();
+      expect(await screen.findByLabelText("Spot A3")).toBeInTheDocument();
+      expect(screen.queryByText("Parked for")).not.toBeInTheDocument();
+    });
+
+    it("tracks stored entryTime independently per reservation id with two parked cards", async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: false });
+      vi.setSystemTime(new Date(2026, 10, 16, 10, 0, 0));
+
+      const second: CurrentReservation = {
+        ...booking,
+        id: "r9",
+        vehicle: { ...booking.vehicle!, id: "v2", licensePlate: "5AB1234" },
+        parkingSpot: { ...booking.parkingSpot!, id: "s2", spotNumber: "B7" },
+      };
+      localStorage.setItem(
+        "gate-parking:entry:r1",
+        new Date(2026, 10, 16, 9, 40, 0).toISOString(),
+      );
+      localStorage.setItem(
+        "gate-parking:entry:r9",
+        new Date(2026, 10, 16, 9, 55, 0).toISOString(),
+      );
+      // Stale entry for a reservation that is no longer active should be pruned.
+      localStorage.setItem(
+        "gate-parking:entry:r-gone",
+        new Date(2026, 10, 16, 8, 0, 0).toISOString(),
+      );
+
+      vi.spyOn(reservationApi, "current")
+        .mockResolvedValueOnce([booking, second])
+        .mockResolvedValue([second]);
+      vi.spyOn(lotApi, "list").mockResolvedValue(mockLots);
+      vi.spyOn(reservationApi, "end").mockResolvedValue(
+        sessionResult(
+          "r1",
+          "completed",
+          new Date(2026, 10, 16, 9, 40, 0).toISOString(),
+          new Date(2026, 10, 16, 10, 0, 0).toISOString(),
+        ),
+      );
+      vi.spyOn(paymentApi, "get").mockRejectedValue(new Error("skip"));
+
+      renderPage();
+      await act(async () => {
+        await Promise.resolve();
+      });
+
+      const cardA = screen
+        .getByLabelText("Spot A3")
+        .closest(".hero") as HTMLElement;
+      const cardB = screen
+        .getByLabelText("Spot B7")
+        .closest(".hero") as HTMLElement;
+      expect(within(cardA).getByText("0 h 20 min")).toBeInTheDocument();
+      expect(within(cardB).getByText("0 h 05 min")).toBeInTheDocument();
+      expect(localStorage.getItem("gate-parking:entry:r-gone")).toBeNull();
+
+      // End r1: removes only r1's stored entry, leaving r9's timer intact.
+      await act(async () => {
+        fireEvent.click(
+          within(cardA).getByRole("button", { name: "End parking" }),
+        );
+        await Promise.resolve();
+      });
+
+      expect(localStorage.getItem("gate-parking:entry:r1")).toBeNull();
+      expect(localStorage.getItem("gate-parking:entry:r9")).not.toBeNull();
+      expect(screen.getByText("0 h 05 min")).toBeInTheDocument();
     });
   });
 });

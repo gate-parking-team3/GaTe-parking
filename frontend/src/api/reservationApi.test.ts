@@ -60,6 +60,20 @@ describe("reservationApi", () => {
     expect(del).toHaveBeenCalledWith("/reservations/abc");
   });
 
+  it("starts parking with POST and no body", async () => {
+    const post = vi.spyOn(apiClient, "post").mockResolvedValue({});
+
+    await reservationApi.start("res/1");
+    expect(post).toHaveBeenCalledWith("/reservations/res%2F1/start");
+  });
+
+  it("ends parking with POST and no body", async () => {
+    const post = vi.spyOn(apiClient, "post").mockResolvedValue({});
+
+    await reservationApi.end("res/1");
+    expect(post).toHaveBeenCalledWith("/reservations/res%2F1/end");
+  });
+
   it("gets one reservation", async () => {
     const get = vi.spyOn(apiClient, "get").mockResolvedValue({});
 
