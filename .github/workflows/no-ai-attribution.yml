@@ -1,7 +1,7 @@
 name: No AI attribution
 
 # AI tools and bots must not be commit authors or co-authors, because GitHub lists them as contributors.
-# Squash merges copy every Co-authored-by line of the PR's commits into the commit on main, so each PR commit is checked.
+# Every PR commit lands on main (merge commit or rebase), so each one is checked.
 # Dependabot and GitHub Actions are allowed.
 on:
   pull_request:

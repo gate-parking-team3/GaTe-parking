@@ -35,8 +35,8 @@ console.error(
     "",
     "Types: feat, fix, docs, test, chore, refactor, style, ci.",
     "Start with a lower-case word, no full stop, 72 characters max.",
-    "Your PR title must follow this format too: it becomes the commit on main.",
+    "Your PR title must follow this format too: it becomes the merge commit on main.",
   ].join("\n"),
 );
-// Warn only: branch commits are squashed away, the PR title is what reaches main.
+// Warn only here; the `Commit messages` check in CI blocks a PR with wrong commits.
 process.exit(0);

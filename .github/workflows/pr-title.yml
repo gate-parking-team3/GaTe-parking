@@ -1,6 +1,6 @@
 name: PR title
 
-# Squash merges use the PR title as the commit on main, so it should be a Conventional Commit.
+# The PR title becomes the title of the merge commit on main, so it should be a Conventional Commit.
 # A wrong title only warns (the job stays green) and gets a help comment; reviewers make sure it is fixed before merging.
 on:
   pull_request:
@@ -55,7 +55,7 @@ jobs:
           cat > help.md <<'EOF'
           ### ⚠️ The PR title does not follow the team format
 
-          The title becomes the commit on `main` (we squash merge), so it must be one line like this:
+          The title becomes the merge commit on `main`, so it must be one line like this:
 
           ```
           <type>(<optional scope>): <lower-case description>
