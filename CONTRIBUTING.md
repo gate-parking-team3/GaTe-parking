@@ -175,7 +175,7 @@ A release is a version tag on `main` plus a GitHub release and two Docker images
 ## 8. Maintainer setup (once, in GitHub settings)
 
 - Settings, Rules, Rulesets: import `.github/rulesets/main-protection.json`, `main-integrity.json` and `tag-protection.json`. Enable the Copilot code review rule there.
-- Settings, General, Pull Requests: allow merge commit (default) and rebase, **untick squash**, default merge message "Pull request title" and "Pull request title and description", allow auto-merge, always suggest updating pull request branches, auto-delete head branches. Also enable Dependabot security updates and private vulnerability reporting under Settings, Code security.
+- Settings, General, Pull Requests: allow merge commit (default) and rebase, **untick squash**, default merge message "Pull request title" and "Pull request title and description", allow auto-merge, always suggest updating pull request branches, auto-delete head branches. Also enable private vulnerability reporting under Settings, Code security. Dependabot is not used.
 - Settings, Collaborators: roles decide who can do what on `main`. Rulesets treat people by role, so keep each role to the people who need it.
 
   | GitHub role  | Who                | Push to `main` / merge without review | Force-push or delete `main`, change rules and access |
