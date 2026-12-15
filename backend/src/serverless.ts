@@ -10,6 +10,7 @@ import express, { type Express } from "express";
 export function withLazyDb(
   api: Express,
   connect: () => Promise<void>,
+  afterConnect?: () => void,
 ): Express {
   let pending: Promise<void> | null = null;
   const app = express();
@@ -21,6 +22,7 @@ export function withLazyDb(
     });
     try {
       await pending;
+      afterConnect?.();
       next();
     } catch (error) {
       console.error("Database connection failed", error);
