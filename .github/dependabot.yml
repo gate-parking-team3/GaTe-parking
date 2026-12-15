@@ -1,16 +1,25 @@
 version: 2
 updates:
+  # One grouped PR per month per ecosystem instead of one PR per package.
+  # Security updates are separate and still arrive immediately.
   - package-ecosystem: npm
     directory: /
     schedule:
-      interval: weekly
-    open-pull-requests-limit: 5
+      interval: monthly
+    open-pull-requests-limit: 2
+    groups:
+      npm-minor-patch:
+        update-types: [minor, patch]
     commit-message:
       prefix: "chore(deps)"
       prefix-development: "chore(deps-dev)"
   - package-ecosystem: github-actions
     directory: /
     schedule:
-      interval: weekly
+      interval: monthly
+    open-pull-requests-limit: 1
+    groups:
+      actions:
+        patterns: ["*"]
     commit-message:
       prefix: "ci(deps)"
