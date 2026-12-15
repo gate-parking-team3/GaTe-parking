@@ -29,6 +29,16 @@ describe("withLazyDb", () => {
     expect(connect).toHaveBeenCalledTimes(1);
   });
 
+  it("calls afterConnect on each request once the database is up", async () => {
+    const afterConnect = vi.fn();
+    const app = withLazyDb(api(), () => Promise.resolve(), afterConnect);
+
+    await request(app).get("/api/things").expect(200);
+    await request(app).get("/api/things").expect(200);
+
+    expect(afterConnect).toHaveBeenCalledTimes(2);
+  });
+
   it("answers 503 on data routes while the database is down", async () => {
     vi.spyOn(console, "error").mockImplementation(() => undefined);
     const app = withLazyDb(api(), () => Promise.reject(new Error("down")));

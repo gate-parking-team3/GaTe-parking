@@ -39,7 +39,7 @@ Deep links such as `/reservations` work because `vercel.json` rewrites every pat
 
 ## Known limits
 
-- **Notifications (US 8)**: the backend normally checks reservations for due notifications every minute from a timer in `server.ts`. A serverless function has no long-running timer, so on Vercel that check does not run until it is moved to a scheduled job (not set up yet).
+- **Notifications (US 8)**: the backend normally checks reservations for due notifications every minute from a timer in `server.ts`. A serverless function has no long-running timer, so on Vercel `index.ts` runs the same check when a request arrives, at most once a minute per instance. Notifications can arrive late when nobody uses the app; a scheduled job would make it exact.
 - **Atlas M0** has 512 MB of storage and no automatic backups.
 
 ## Docker and Render (optional)
